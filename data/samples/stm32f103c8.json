@@ -1,0 +1,1032 @@
+{
+  "format_version": "1.0",
+  "chip": {
+    "name": "STM32F103C8",
+    "vendor": "STMicroelectronics",
+    "family": "STM32F1",
+    "core": "ARM Cortex-M3",
+    "description": "中密度性能线，内置32KB至128KB Flash的ARM Cortex-M3 32位MCU"
+  },
+  "peripherals": {
+    "RCC": {
+      "name": "RCC",
+      "base_address": "0x40021000",
+      "description": "复位和时钟控制 (Reset and Clock Control)",
+      "group": "System",
+      "registers": [
+        {
+          "name": "CR",
+          "offset": "0x00",
+          "description": "时钟控制寄存器",
+          "access": "RW",
+          "reset_value": "0x00000083",
+          "width": 32,
+          "bitfields": [
+            {
+              "name": "HSION",
+              "bits": [0, 0],
+              "description": "内部高速时钟使能",
+              "access": "RW",
+              "reset_value": 1,
+              "enum_values": {
+                "0": "内部8MHz RC振荡器关闭",
+                "1": "内部8MHz RC振荡器开启"
+              }
+            },
+            {
+              "name": "HSIRDY",
+              "bits": [1, 1],
+              "description": "内部高速时钟就绪标志",
+              "access": "RO",
+              "reset_value": 1,
+              "enum_values": {
+                "0": "HSI振荡器未就绪",
+                "1": "HSI振荡器已就绪"
+              }
+            },
+            {
+              "name": "HSEON",
+              "bits": [16, 16],
+              "description": "外部高速时钟使能",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "HSE振荡器关闭",
+                "1": "HSE振荡器开启"
+              }
+            },
+            {
+              "name": "HSERDY",
+              "bits": [17, 17],
+              "description": "外部高速时钟就绪标志",
+              "access": "RO",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "HSE振荡器未就绪",
+                "1": "HSE振荡器已就绪"
+              }
+            },
+            {
+              "name": "PLLON",
+              "bits": [24, 24],
+              "description": "PLL使能",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "PLL关闭",
+                "1": "PLL开启"
+              }
+            },
+            {
+              "name": "PLLRDY",
+              "bits": [25, 25],
+              "description": "PLL就绪标志",
+              "access": "RO",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "PLL未就绪",
+                "1": "PLL已就绪"
+              }
+            }
+          ]
+        },
+        {
+          "name": "CFGR",
+          "offset": "0x04",
+          "description": "时钟配置寄存器",
+          "access": "RW",
+          "reset_value": "0x00000000",
+          "width": 32,
+          "bitfields": [
+            {
+              "name": "SW",
+              "bits": [0, 1],
+              "description": "系统时钟切换",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "HSI作为系统时钟",
+                "1": "HSE作为系统时钟",
+                "2": "PLL作为系统时钟"
+              }
+            },
+            {
+              "name": "SWS",
+              "bits": [2, 3],
+              "description": "系统时钟切换状态",
+              "access": "RO",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "HSI作为系统时钟",
+                "1": "HSE作为系统时钟",
+                "2": "PLL作为系统时钟"
+              }
+            },
+            {
+              "name": "HPRE",
+              "bits": [4, 7],
+              "description": "AHB预分频器",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "SYSCLK不分频",
+                "8": "SYSCLK 2分频",
+                "9": "SYSCLK 4分频",
+                "10": "SYSCLK 8分频",
+                "11": "SYSCLK 16分频",
+                "12": "SYSCLK 64分频",
+                "13": "SYSCLK 128分频",
+                "14": "SYSCLK 256分频",
+                "15": "SYSCLK 512分频"
+              }
+            },
+            {
+              "name": "PPRE1",
+              "bits": [8, 10],
+              "description": "APB低速预分频器(APB1)",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "HCLK不分频",
+                "4": "HCLK 2分频",
+                "5": "HCLK 4分频",
+                "6": "HCLK 8分频",
+                "7": "HCLK 16分频"
+              }
+            },
+            {
+              "name": "PPRE2",
+              "bits": [11, 13],
+              "description": "APB高速预分频器(APB2)",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "HCLK不分频",
+                "4": "HCLK 2分频",
+                "5": "HCLK 4分频",
+                "6": "HCLK 8分频",
+                "7": "HCLK 16分频"
+              }
+            },
+            {
+              "name": "PLLSRC",
+              "bits": [16, 16],
+              "description": "PLL输入时钟源",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "HSI/2作为PLL输入",
+                "1": "HSE作为PLL输入"
+              }
+            },
+            {
+              "name": "PLLMUL",
+              "bits": [18, 21],
+              "description": "PLL倍频系数",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "PLL 2倍频",
+                "1": "PLL 3倍频",
+                "2": "PLL 4倍频",
+                "3": "PLL 5倍频",
+                "4": "PLL 6倍频",
+                "5": "PLL 7倍频",
+                "6": "PLL 8倍频",
+                "7": "PLL 9倍频",
+                "8": "PLL 10倍频",
+                "9": "PLL 11倍频",
+                "10": "PLL 12倍频",
+                "11": "PLL 13倍频",
+                "12": "PLL 14倍频",
+                "13": "PLL 15倍频",
+                "14": "PLL 16倍频"
+              }
+            }
+          ]
+        },
+        {
+          "name": "APB2ENR",
+          "offset": "0x18",
+          "description": "APB2外设时钟使能寄存器",
+          "access": "RW",
+          "reset_value": "0x00000000",
+          "width": 32,
+          "bitfields": [
+            {
+              "name": "AFIOEN",
+              "bits": [0, 0],
+              "description": "AFIO时钟使能",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "AFIO时钟关闭",
+                "1": "AFIO时钟开启"
+              }
+            },
+            {
+              "name": "IOPAEN",
+              "bits": [2, 2],
+              "description": "IO端口A时钟使能",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "GPIOA时钟关闭",
+                "1": "GPIOA时钟开启"
+              }
+            },
+            {
+              "name": "IOPBEN",
+              "bits": [3, 3],
+              "description": "IO端口B时钟使能",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "GPIOB时钟关闭",
+                "1": "GPIOB时钟开启"
+              }
+            },
+            {
+              "name": "IOPCEN",
+              "bits": [4, 4],
+              "description": "IO端口C时钟使能",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "GPIOC时钟关闭",
+                "1": "GPIOC时钟开启"
+              }
+            },
+            {
+              "name": "IOPDEN",
+              "bits": [5, 5],
+              "description": "IO端口D时钟使能",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "GPIOD时钟关闭",
+                "1": "GPIOD时钟开启"
+              }
+            },
+            {
+              "name": "SPI1EN",
+              "bits": [12, 12],
+              "description": "SPI1时钟使能",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "SPI1时钟关闭",
+                "1": "SPI1时钟开启"
+              }
+            },
+            {
+              "name": "USART1EN",
+              "bits": [14, 14],
+              "description": "USART1时钟使能",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "USART1时钟关闭",
+                "1": "USART1时钟开启"
+              }
+            }
+          ]
+        },
+        {
+          "name": "APB1ENR",
+          "offset": "0x1C",
+          "description": "APB1外设时钟使能寄存器",
+          "access": "RW",
+          "reset_value": "0x00000000",
+          "width": 32,
+          "bitfields": [
+            {
+              "name": "TIM2EN",
+              "bits": [0, 0],
+              "description": "定时器2时钟使能",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "TIM2时钟关闭",
+                "1": "TIM2时钟开启"
+              }
+            },
+            {
+              "name": "TIM3EN",
+              "bits": [1, 1],
+              "description": "定时器3时钟使能",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "TIM3时钟关闭",
+                "1": "TIM3时钟开启"
+              }
+            },
+            {
+              "name": "USART2EN",
+              "bits": [17, 17],
+              "description": "USART2时钟使能",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "USART2时钟关闭",
+                "1": "USART2时钟开启"
+              }
+            },
+            {
+              "name": "SPI2EN",
+              "bits": [14, 14],
+              "description": "SPI2时钟使能",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "SPI2时钟关闭",
+                "1": "SPI2时钟开启"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "GPIOA": {
+      "name": "GPIOA",
+      "base_address": "0x40010800",
+      "description": "通用IO端口A",
+      "group": "GPIO",
+      "registers": [
+        {
+          "name": "CRL",
+          "offset": "0x00",
+          "description": "端口配置低寄存器 (控制引脚0-7)",
+          "access": "RW",
+          "reset_value": "0x44444444",
+          "width": 32,
+          "bitfields": [
+            {
+              "name": "MODE0",
+              "bits": [0, 1],
+              "description": "端口0模式位",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "输入模式",
+                "1": "输出模式，最大速度10MHz",
+                "2": "输出模式，最大速度2MHz",
+                "3": "输出模式，最大速度50MHz"
+              }
+            },
+            {
+              "name": "CNF0",
+              "bits": [2, 3],
+              "description": "端口0配置位",
+              "access": "RW",
+              "reset_value": 1,
+              "enum_values": {
+                "0": "推挽输出 (输出模式下)",
+                "1": "开漏输出 (输出模式下)",
+                "2": "复用功能推挽输出 (输出模式下)",
+                "3": "复用功能开漏输出 (输出模式下)"
+              }
+            },
+            {
+              "name": "MODE1",
+              "bits": [4, 5],
+              "description": "端口1模式位",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "输入模式",
+                "1": "输出模式，最大速度10MHz",
+                "2": "输出模式，最大速度2MHz",
+                "3": "输出模式，最大速度50MHz"
+              }
+            },
+            {
+              "name": "CNF1",
+              "bits": [6, 7],
+              "description": "端口1配置位",
+              "access": "RW",
+              "reset_value": 1,
+              "enum_values": {
+                "0": "推挽输出 (输出模式下)",
+                "1": "开漏输出 (输出模式下)",
+                "2": "复用功能推挽输出 (输出模式下)",
+                "3": "复用功能开漏输出 (输出模式下)"
+              }
+            },
+            {
+              "name": "MODE2",
+              "bits": [8, 9],
+              "description": "端口2模式位",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "输入模式",
+                "1": "输出模式，最大速度10MHz",
+                "2": "输出模式，最大速度2MHz",
+                "3": "输出模式，最大速度50MHz"
+              }
+            },
+            {
+              "name": "CNF2",
+              "bits": [10, 11],
+              "description": "端口2配置位",
+              "access": "RW",
+              "reset_value": 1,
+              "enum_values": {
+                "0": "推挽输出 (输出模式下)",
+                "1": "开漏输出 (输出模式下)",
+                "2": "复用功能推挽输出 (输出模式下)",
+                "3": "复用功能开漏输出 (输出模式下)"
+              }
+            }
+          ]
+        },
+        {
+          "name": "CRH",
+          "offset": "0x04",
+          "description": "端口配置高寄存器 (控制引脚8-15)",
+          "access": "RW",
+          "reset_value": "0x44444444",
+          "width": 32,
+          "bitfields": [
+            {
+              "name": "MODE8",
+              "bits": [0, 1],
+              "description": "端口8模式位",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "输入模式",
+                "1": "输出模式，最大速度10MHz",
+                "2": "输出模式，最大速度2MHz",
+                "3": "输出模式，最大速度50MHz"
+              }
+            },
+            {
+              "name": "CNF8",
+              "bits": [2, 3],
+              "description": "端口8配置位",
+              "access": "RW",
+              "reset_value": 1,
+              "enum_values": {
+                "0": "推挽输出 (输出模式下)",
+                "1": "开漏输出 (输出模式下)",
+                "2": "复用功能推挽输出 (输出模式下)",
+                "3": "复用功能开漏输出 (输出模式下)"
+              }
+            }
+          ]
+        },
+        {
+          "name": "IDR",
+          "offset": "0x08",
+          "description": "端口输入数据寄存器",
+          "access": "RO",
+          "reset_value": "0x00000000",
+          "width": 32,
+          "bitfields": [
+            {
+              "name": "IDR0",
+              "bits": [0, 0],
+              "description": "端口0输入值",
+              "access": "RO",
+              "reset_value": 0
+            },
+            {
+              "name": "IDR1",
+              "bits": [1, 1],
+              "description": "端口1输入值",
+              "access": "RO",
+              "reset_value": 0
+            }
+          ]
+        },
+        {
+          "name": "ODR",
+          "offset": "0x0C",
+          "description": "端口输出数据寄存器",
+          "access": "RW",
+          "reset_value": "0x00000000",
+          "width": 32,
+          "bitfields": [
+            {
+              "name": "ODR0",
+              "bits": [0, 0],
+              "description": "端口0输出值",
+              "access": "RW",
+              "reset_value": 0
+            },
+            {
+              "name": "ODR1",
+              "bits": [1, 1],
+              "description": "端口1输出值",
+              "access": "RW",
+              "reset_value": 0
+            }
+          ]
+        },
+        {
+          "name": "BSRR",
+          "offset": "0x10",
+          "description": "端口置位/复位寄存器",
+          "access": "WO",
+          "reset_value": "0x00000000",
+          "width": 32,
+          "bitfields": [
+            {
+              "name": "BS0",
+              "bits": [0, 0],
+              "description": "置位端口0",
+              "access": "WO",
+              "reset_value": 0
+            },
+            {
+              "name": "BR0",
+              "bits": [16, 16],
+              "description": "复位端口0",
+              "access": "WO",
+              "reset_value": 0
+            }
+          ]
+        },
+        {
+          "name": "BRR",
+          "offset": "0x14",
+          "description": "端口复位寄存器",
+          "access": "WO",
+          "reset_value": "0x00000000",
+          "width": 32,
+          "bitfields": [
+            {
+              "name": "BR0",
+              "bits": [0, 0],
+              "description": "复位端口0",
+              "access": "WO",
+              "reset_value": 0
+            }
+          ]
+        }
+      ]
+    },
+    "GPIOB": {
+      "name": "GPIOB",
+      "base_address": "0x40010C00",
+      "description": "通用IO端口B",
+      "group": "GPIO",
+      "registers": [
+        {
+          "name": "CRL",
+          "offset": "0x00",
+          "description": "端口配置低寄存器",
+          "access": "RW",
+          "reset_value": "0x44444444",
+          "width": 32,
+          "bitfields": [
+            {
+              "name": "MODE0",
+              "bits": [0, 1],
+              "description": "端口0模式位",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "输入模式",
+                "1": "输出模式，最大速度10MHz",
+                "2": "输出模式，最大速度2MHz",
+                "3": "输出模式，最大速度50MHz"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "USART1": {
+      "name": "USART1",
+      "base_address": "0x40013800",
+      "description": "通用同步异步收发器1",
+      "group": "UART",
+      "registers": [
+        {
+          "name": "SR",
+          "offset": "0x00",
+          "description": "状态寄存器",
+          "access": "RO",
+          "reset_value": "0x000000C0",
+          "width": 32,
+          "bitfields": [
+            {
+              "name": "PE",
+              "bits": [0, 0],
+              "description": "校验错误",
+              "access": "RO",
+              "reset_value": 0
+            },
+            {
+              "name": "TXE",
+              "bits": [7, 7],
+              "description": "发送数据寄存器为空",
+              "access": "RO",
+              "reset_value": 1
+            },
+            {
+              "name": "TC",
+              "bits": [6, 6],
+              "description": "发送完成",
+              "access": "RO",
+              "reset_value": 1
+            },
+            {
+              "name": "RXNE",
+              "bits": [5, 5],
+              "description": "读数据寄存器非空",
+              "access": "RO",
+              "reset_value": 0
+            }
+          ]
+        },
+        {
+          "name": "BRR",
+          "offset": "0x08",
+          "description": "波特率寄存器",
+          "access": "RW",
+          "reset_value": "0x00000000",
+          "width": 32,
+          "bitfields": [
+            {
+              "name": "DIV_Mantissa",
+              "bits": [4, 15],
+              "description": "USARTDIV的整数部分",
+              "access": "RW",
+              "reset_value": 0
+            },
+            {
+              "name": "DIV_Fraction",
+              "bits": [0, 3],
+              "description": "USARTDIV的小数部分",
+              "access": "RW",
+              "reset_value": 0
+            }
+          ]
+        },
+        {
+          "name": "CR1",
+          "offset": "0x0C",
+          "description": "控制寄存器1",
+          "access": "RW",
+          "reset_value": "0x00000000",
+          "width": 32,
+          "bitfields": [
+            {
+              "name": "UE",
+              "bits": [13, 13],
+              "description": "USART使能",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "USART分频器和输出关闭",
+                "1": "USART分频器和输出开启"
+              }
+            },
+            {
+              "name": "M",
+              "bits": [12, 12],
+              "description": "字长",
+              "access": "RW",
+              "reset_value": 0,
+              "enum_values": {
+                "0": "8位数据",
+                "1": "9位数据"
+              }
+            },
+            {
+              "name": "PCE",
+              "bits": [10, 10],
+              "description": "校验使能",
+              "access": "RW",
+              "reset_value": 0
+            },
+            {
+              "name": "TXEIE",
+              "bits": [7, 7],
+              "description": "发送缓冲区空中断使能",
+              "access": "RW",
+              "reset_value": 0
+            },
+            {
+              "name": "TCIE",
+              "bits": [6, 6],
+              "description": "发送完成中断使能",
+              "access": "RW",
+              "reset_value": 0
+            },
+            {
+              "name": "RXNEIE",
+              "bits": [5, 5],
+              "description": "接收缓冲区非空中断使能",
+              "access": "RW",
+              "reset_value": 0
+            },
+            {
+              "name": "TE",
+              "bits": [3, 3],
+              "description": "发送使能",
+              "access": "RW",
+              "reset_value": 0
+            },
+            {
+              "name": "RE",
+              "bits": [2, 2],
+              "description": "接收使能",
+              "access": "RW",
+              "reset_value": 0
+            }
+          ]
+        },
+        {
+          "name": "DR",
+          "offset": "0x04",
+          "description": "数据寄存器",
+          "access": "RW",
+          "reset_value": "0x00000000",
+          "width": 32,
+          "bitfields": [
+            {
+              "name": "DR",
+              "bits": [0, 8],
+              "description": "数据值",
+              "access": "RW",
+              "reset_value": 0
+            }
+          ]
+        }
+      ]
+    },
+    "SPI1": {
+      "name": "SPI1",
+      "base_address": "0x40013000",
+      "description": "串行外设接口1",
+      "group": "SPI",
+      "registers": [
+        {
+          "name": "CR1",
+          "offset": "0x00",
+          "description": "控制寄存器1",
+          "access": "RW",
+          "reset_value": "0x00000000",
+          "width": 32,
+          "bitfields": [
+            {
+              "name": "SPE",
+              "bits": [6, 6],
+              "description": "SPI使能",
+              "access": "RW",
+              "reset_value": 0
+            },
+            {
+              "name": "MSTR",
+              "bits": [2, 2],
+              "description": "主设备选择",
+              "access": "RW",
+              "reset_value": 0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "config_relations": {
+    "peripheral_dependencies": [
+      {
+        "from_peripheral": "RCC",
+        "to_peripheral": "GPIOA",
+        "type": "clock_enable",
+        "control_register": "RCC.APB2ENR",
+        "control_bit": "IOPAEN",
+        "description": "GPIOA的时钟由RCC的APB2ENR寄存器的IOPAEN位控制，置1开启时钟"
+      },
+      {
+        "from_peripheral": "RCC",
+        "to_peripheral": "GPIOB",
+        "type": "clock_enable",
+        "control_register": "RCC.APB2ENR",
+        "control_bit": "IOPBEN",
+        "description": "GPIOB的时钟由RCC的APB2ENR寄存器的IOPBEN位控制"
+      },
+      {
+        "from_peripheral": "RCC",
+        "to_peripheral": "USART1",
+        "type": "clock_enable",
+        "control_register": "RCC.APB2ENR",
+        "control_bit": "USART1EN",
+        "description": "USART1的时钟由RCC的APB2ENR寄存器的USART1EN位控制"
+      },
+      {
+        "from_peripheral": "RCC",
+        "to_peripheral": "SPI1",
+        "type": "clock_enable",
+        "control_register": "RCC.APB2ENR",
+        "control_bit": "SPI1EN",
+        "description": "SPI1的时钟由RCC的APB2ENR寄存器的SPI1EN位控制"
+      },
+      {
+        "from_peripheral": "RCC",
+        "to_peripheral": "RCC",
+        "type": "clock_source",
+        "control_register": "RCC.CFGR",
+        "control_bit": "SW",
+        "description": "系统时钟源选择，可选HSI/HSE/PLL"
+      },
+      {
+        "from_peripheral": "GPIOA",
+        "to_peripheral": "USART1",
+        "type": "data_path",
+        "description": "USART1的TX/RX引脚通过GPIOA的PA9/PA10复用输出"
+      },
+      {
+        "from_peripheral": "GPIOA",
+        "to_peripheral": "SPI1",
+        "type": "data_path",
+        "description": "SPI1的SCK/MISO/MOSI引脚通过GPIOA的PA5/PA6/PA7复用输出"
+      }
+    ],
+    "register_interactions": [
+      {
+        "trigger_register": "RCC.CR.HSION",
+        "trigger_bitfield": "HSION",
+        "trigger_action": "set",
+        "affected_register": "RCC.CR.HSIRDY",
+        "affected_bitfield": "HSIRDY",
+        "effect": "置位HSION后，HSI振荡器启动，稳定后HSIRDY硬件置1",
+        "delay": "约8个周期"
+      },
+      {
+        "trigger_register": "RCC.CR.HSEON",
+        "trigger_bitfield": "HSEON",
+        "trigger_action": "set",
+        "affected_register": "RCC.CR.HSERDY",
+        "affected_bitfield": "HSERDY",
+        "effect": "置位HSEON后，HSE振荡器启动，稳定后HSERDY硬件置1",
+        "delay": "取决于外部晶振起振时间"
+      },
+      {
+        "trigger_register": "RCC.CR.PLLON",
+        "trigger_bitfield": "PLLON",
+        "trigger_action": "set",
+        "affected_register": "RCC.CR.PLLRDY",
+        "affected_bitfield": "PLLRDY",
+        "effect": "置位PLLON后，PLL启动，锁定后PLLRDY硬件置1",
+        "delay": "PLL锁定时间"
+      },
+      {
+        "trigger_register": "RCC.CFGR.SW",
+        "trigger_bitfield": "SW",
+        "trigger_action": "write",
+        "affected_register": "RCC.CFGR.SWS",
+        "affected_bitfield": "SWS",
+        "effect": "写入SW切换系统时钟源后，SWS状态位会更新为当前实际使用的时钟源",
+        "delay": "数个时钟周期"
+      },
+      {
+        "trigger_register": "GPIOA.BSRR.BS0",
+        "trigger_bitfield": "BS0",
+        "trigger_action": "set",
+        "affected_register": "GPIOA.ODR.ODR0",
+        "affected_bitfield": "ODR0",
+        "effect": "向BS0写1会置位ODR0，PA0输出高电平"
+      },
+      {
+        "trigger_register": "GPIOA.BSRR.BR0",
+        "trigger_bitfield": "BR0",
+        "trigger_action": "set",
+        "affected_register": "GPIOA.ODR.ODR0",
+        "affected_bitfield": "ODR0",
+        "effect": "向BR0写1会复位ODR0，PA0输出低电平"
+      }
+    ],
+    "config_sequences": [
+      {
+        "name": "GPIOA_PIN0_OUTPUT_INIT",
+        "description": "GPIOA Pin0 推挽输出初始化流程",
+        "purpose": "GPIO 输出初始化",
+        "steps": [
+          {
+            "register_path": "RCC.APB2ENR",
+            "bitfield": "IOPAEN",
+            "action": "set",
+            "value": 1,
+            "value_description": "开启GPIOA时钟",
+            "condition": ""
+          },
+          {
+            "register_path": "GPIOA.CRL",
+            "bitfield": "MODE0",
+            "action": "write",
+            "value": 3,
+            "value_description": "50MHz输出模式"
+          },
+          {
+            "register_path": "GPIOA.CRL",
+            "bitfield": "CNF0",
+            "action": "write",
+            "value": 0,
+            "value_description": "推挽输出"
+          }
+        ]
+      },
+      {
+        "name": "SYSCLK_SWITCH_TO_HSE",
+        "description": "系统时钟从HSI切换到HSE",
+        "purpose": "时钟切换",
+        "steps": [
+          {
+            "register_path": "RCC.CR",
+            "bitfield": "HSEON",
+            "action": "set",
+            "value": 1,
+            "value_description": "开启HSE振荡器"
+          },
+          {
+            "register_path": "RCC.CR",
+            "bitfield": "HSERDY",
+            "action": "read",
+            "condition": "等待HSERDY置1，HSE就绪"
+          },
+          {
+            "register_path": "RCC.CFGR",
+            "bitfield": "SW",
+            "action": "write",
+            "value": 1,
+            "value_description": "选择HSE作为系统时钟"
+          },
+          {
+            "register_path": "RCC.CFGR",
+            "bitfield": "SWS",
+            "action": "read",
+            "condition": "等待SWS变为0b01，确认切换完成"
+          }
+        ]
+      },
+      {
+        "name": "USART1_INIT_115200",
+        "description": "USART1 115200波特率初始化流程",
+        "purpose": "串口初始化",
+        "steps": [
+          {
+            "register_path": "RCC.APB2ENR",
+            "bitfield": "USART1EN",
+            "action": "set",
+            "value": 1,
+            "value_description": "开启USART1时钟"
+          },
+          {
+            "register_path": "RCC.APB2ENR",
+            "bitfield": "IOPAEN",
+            "action": "set",
+            "value": 1,
+            "value_description": "开启GPIOA时钟"
+          },
+          {
+            "register_path": "USART1.BRR",
+            "action": "write",
+            "value": 468,
+            "value_description": "72MHz下 115200波特率: 72000000/115200 = 625 = 0x271"
+          },
+          {
+            "register_path": "USART1.CR1",
+            "bitfield": "TE",
+            "action": "set",
+            "value": 1,
+            "value_description": "发送使能"
+          },
+          {
+            "register_path": "USART1.CR1",
+            "bitfield": "RE",
+            "action": "set",
+            "value": 1,
+            "value_description": "接收使能"
+          },
+          {
+            "register_path": "USART1.CR1",
+            "bitfield": "UE",
+            "action": "set",
+            "value": 1,
+            "value_description": "USART使能"
+          }
+        ]
+      }
+    ]
+  },
+  "metadata": {
+    "source_file": "STM32F103x8_Reference_Manual.pdf",
+    "extraction_time": "2026-07-11T00:00:00",
+    "llm_model": "manual/example",
+    "total_tokens_used": 0,
+    "extraction_steps": [
+      "manual_creation"
+    ],
+    "warnings": [
+      "示例数据，仅包含部分外设和寄存器"
+    ],
+    "confidence": 1.0
+  }
+}

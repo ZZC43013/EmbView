@@ -1,0 +1,4386 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>寄存器可视化工具</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<style>
+  /* ========== 主题变量（跟随系统） ========== */
+  :root {
+    --bg-primary: #0f111a;
+    --bg-panel: #161827;
+    --bg-secondary: #1a1d2e;
+    --bg-tertiary: #252a40;
+    --bg-elevated: #1e2235;
+    --bg-darker: #333;
+    --border-color: #2a2f42;
+    --border-soft: #252a40;
+
+    --text-bright: #ffffff;
+    --text-primary: #e0e0e0;
+    --text-secondary: #aaaaaa;
+    --text-muted: #888888;
+    --text-dim: #666666;
+    --text-faint: #555555;
+    --text-dimmer: #444444;
+    --text-bitmap-dim: #3a3f52;
+
+    --accent: #667eea;
+    --accent-2: #764ba2;
+    --color-warn: #f59e0b;
+    --color-danger: #f5576c;
+    --color-success: #43e97b;
+    --color-mixed: #f093fb;
+
+    --shadow-sm: 0 2px 8px rgba(0,0,0,0.15);
+    --shadow-md: 0 4px 16px rgba(0,0,0,0.25);
+    --shadow-glow: 0 0 0 1px rgba(102,126,234,0.15);
+    --scrollbar-thumb: #333;
+    --scrollbar-hover: #444;
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg-primary: #f4f5f9;
+      --bg-panel: #ffffff;
+      --bg-secondary: #ffffff;
+      --bg-tertiary: #eef0f6;
+      --bg-elevated: #f0f3f9;
+      --bg-darker: #dde1ea;
+      --border-color: #e2e6ef;
+      --border-soft: #eef0f6;
+
+      --text-bright: #1a1d2e;
+      --text-primary: #2c3045;
+      --text-secondary: #5a6175;
+      --text-muted: #7a8195;
+      --text-dim: #9aa0b2;
+      --text-faint: #b0b6c5;
+      --text-dimmer: #c0c6d3;
+      --text-bitmap-dim: #c5cad6;
+
+      --accent: #5a6fd8;
+      --accent-2: #6b4b9a;
+      --color-warn: #d97706;
+      --color-danger: #e11d48;
+      --color-success: #059669;
+      --color-mixed: #a21caf;
+
+      --shadow-sm: 0 2px 8px rgba(20,30,60,0.06);
+      --shadow-md: 0 4px 16px rgba(20,30,60,0.1);
+      --shadow-glow: 0 0 0 1px rgba(90,111,216,0.2);
+      --scrollbar-thumb: #c5cad6;
+      --scrollbar-hover: #aab1c2;
+    }
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft YaHei", sans-serif;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* 顶部导航栏 */
+  .navbar {
+    height: 48px;
+    background: linear-gradient(90deg, var(--bg-secondary), var(--bg-tertiary));
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    flex-shrink: 0;
+  }
+  .navbar-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .navbar-title {
+    font-size: 16px;
+    font-weight: 600;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .navbar-buttons {
+    display: flex;
+    background: var(--bg-tertiary);
+    border-radius: 8px;
+    padding: 2px;
+  }
+  .nav-btn {
+    padding: 6px 16px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 13px;
+    cursor: pointer;
+    border-radius: 6px;
+    transition: all 0.2s;
+  }
+  .nav-btn.active {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: white;
+  }
+  .nav-btn:hover:not(.active) { color: var(--text-primary); }
+
+  .navbar-right {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  #chipSelector {
+    padding: 6px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: 13px;
+    cursor: pointer;
+    outline: none;
+  }
+  #chipSelector:focus { border-color: var(--accent); }
+  #chipSelector option { background: var(--bg-tertiary); }
+
+  .upload-pdf-btn {
+    padding: 6px 14px;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    background: rgba(102,126,234,0.1);
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .upload-pdf-btn:hover {
+    background: var(--accent);
+    color: white;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px rgba(102,126,234,0.3);
+  }
+
+  .upload-dialog {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 9999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  .upload-dialog.show { display: flex; }
+  .upload-dialog-mask {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0,0,0,0.5);
+    backdrop-filter: blur(4px);
+  }
+  .upload-dialog-body {
+    position: relative;
+    width: 480px;
+    max-width: 90vw;
+    background: var(--bg-secondary);
+    border-radius: 16px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    overflow: hidden;
+    animation: dialogIn 0.3s ease;
+  }
+  @keyframes dialogIn {
+    from { opacity: 0; transform: scale(0.9) translateY(-20px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  .upload-dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 24px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .upload-dialog-header h3 {
+    margin: 0;
+    font-size: 18px;
+    color: var(--text-primary);
+  }
+  .upload-dialog-close {
+    width: 32px;
+    height: 32px;
+    border: none;
+    background: var(--bg-tertiary);
+    border-radius: 50%;
+    font-size: 20px;
+    color: var(--text-dim);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+  }
+  .upload-dialog-close:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+    transform: rotate(90deg);
+  }
+
+  .upload-mode-selector {
+    display: flex;
+    gap: 16px;
+    padding: 16px 24px 0;
+  }
+  .upload-mode-selector label {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px;
+    background: var(--bg-tertiary);
+    border: 2px solid var(--border-color);
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .upload-mode-selector label:hover {
+    border-color: var(--accent);
+    background: rgba(102,126,234,0.05);
+  }
+  .upload-mode-selector input[type="radio"] {
+    display: none;
+  }
+  .upload-mode-selector input[type="radio"]:checked + span:first-of-type {
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .upload-mode-selector input[type="radio"]:checked + span + span {
+    color: var(--text-secondary);
+  }
+  .upload-mode-selector input[type="radio"]:checked + span:first-of-type + span {
+    color: var(--text-secondary);
+  }
+  .upload-mode-selector label span:first-of-type {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .upload-mode-selector label span.mode-desc {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 4px;
+  }
+  .upload-mode-selector input[type="radio"]:checked + span:first-of-type + span.mode-desc {
+    color: var(--text-secondary);
+  }
+
+  .upload-dropzone {
+    margin: 24px;
+    padding: 48px 24px;
+    border: 2px dashed var(--border-color);
+    border-radius: 12px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    background: var(--bg-tertiary);
+  }
+  .upload-dropzone:hover,
+  .upload-dropzone.drag-over {
+    border-color: var(--accent);
+    background: rgba(102,126,234,0.05);
+    transform: scale(1.02);
+  }
+  .upload-dropzone.drag-over {
+    border-style: solid;
+    background: rgba(102,126,234,0.1);
+  }
+  .upload-icon {
+    font-size: 56px;
+    margin-bottom: 16px;
+    animation: bounce 2s ease-in-out infinite;
+  }
+  @keyframes bounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+  .upload-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 8px;
+  }
+  .upload-subtitle {
+    font-size: 14px;
+    color: var(--text-secondary);
+    margin-bottom: 12px;
+  }
+  .upload-formats {
+    font-size: 12px;
+    color: var(--text-faint);
+    padding: 6px 12px;
+    background: var(--bg-secondary);
+    border-radius: 20px;
+    display: inline-block;
+  }
+
+  .upload-progress {
+    margin: 24px;
+    padding: 24px;
+    background: var(--bg-tertiary);
+    border-radius: 12px;
+  }
+  .progress-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 12px;
+    text-align: center;
+  }
+  .progress-bar {
+    height: 8px;
+    background: var(--bg-secondary);
+    border-radius: 4px;
+    overflow: hidden;
+    margin-bottom: 8px;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), #7c3aed);
+    border-radius: 4px;
+    width: 0%;
+    transition: width 0.3s ease;
+    animation: progressGlow 1.5s ease-in-out infinite;
+  }
+  @keyframes progressGlow {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
+  }
+  .progress-text {
+    font-size: 12px;
+    color: var(--text-dim);
+    text-align: right;
+    font-family: "Consolas", monospace;
+  }
+
+  .progress-logs {
+    margin-top: 16px;
+    border-top: 1px solid var(--border);
+    padding-top: 12px;
+  }
+  .logs-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+  }
+  .logs-toggle {
+    padding: 2px 8px;
+    font-size: 11px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    color: var(--text-dim);
+    cursor: pointer;
+  }
+  .logs-toggle:hover {
+    color: var(--text-primary);
+    border-color: var(--accent);
+  }
+  .logs-content {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.3s ease;
+    background: var(--bg-primary);
+    border-radius: 6px;
+    font-family: "Consolas", "Monaco", monospace;
+    font-size: 11px;
+    line-height: 1.6;
+  }
+  .logs-content.expanded {
+    max-height: 200px;
+    overflow-y: auto;
+    padding: 8px;
+    border: 1px solid var(--border);
+  }
+  .log-item {
+    padding: 2px 0;
+    color: var(--text-dim);
+  }
+  .log-item.log-info { color: var(--text-primary); }
+  .log-item.log-warning { color: #f59e0b; }
+  .log-item.log-error { color: #ef4444; }
+  .log-item .log-step {
+    color: var(--accent);
+    margin-right: 8px;
+  }
+
+  .error-details {
+    margin-top: 12px;
+    padding: 12px;
+    background: rgba(239, 68, 68, 0.1);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+    border-radius: 8px;
+    font-size: 12px;
+    color: #fca5a5;
+    text-align: left;
+    white-space: pre-wrap;
+    max-height: 150px;
+    overflow-y: auto;
+    display: none;
+  }
+  .error-details.show { display: block; }
+  .error-retry-btn {
+    margin-top: 12px;
+    padding: 8px 20px;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-size: 13px;
+    cursor: pointer;
+    display: none;
+  }
+  .error-retry-btn.show { display: inline-block; }
+
+  .upload-result {
+    margin: 24px;
+    padding: 32px 24px;
+    text-align: center;
+    animation: resultIn 0.5s ease;
+  }
+  @keyframes resultIn {
+    from { opacity: 0; transform: scale(0.8); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  .result-icon {
+    font-size: 64px;
+    margin-bottom: 16px;
+    animation: iconPop 0.5s ease 0.2s backwards;
+  }
+  @keyframes iconPop {
+    0% { transform: scale(0); }
+    80% { transform: scale(1.2); }
+    100% { transform: scale(1); }
+  }
+  .result-title {
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 16px;
+  }
+  .result-stats {
+    display: flex;
+    justify-content: center;
+    gap: 24px;
+    margin-bottom: 24px;
+  }
+  .result-stat-item {
+    text-align: center;
+    padding: 12px 20px;
+    background: var(--bg-tertiary);
+    border-radius: 8px;
+  }
+  .result-stat-num {
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--accent);
+    font-family: "Consolas", monospace;
+  }
+  .result-stat-label {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 4px;
+  }
+  .result-btn {
+    padding: 12px 32px;
+    border: none;
+    background: linear-gradient(135deg, var(--accent), #7c3aed);
+    color: white;
+    font-size: 14px;
+    font-weight: 600;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+  }
+  .result-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 16px rgba(102,126,234,0.4);
+  }
+
+  /* 主布局 */
+  .app {
+    display: flex;
+    height: calc(100vh - 48px);
+    overflow: hidden;
+  }
+
+  /* ========== 视图1: 外设树视图 ========== */
+  .view-peripheral {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* 左侧外设树 */
+  .peripheral-sidebar {
+    width: 240px;
+    background: var(--bg-secondary);
+    border-right: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .peripheral-sidebar-header {
+    padding: 12px 16px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+    border-bottom: 1px solid var(--border-color);
+  }
+  .peripheral-tree {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px;
+  }
+  .periph-group { margin-bottom: 4px; }
+  .periph-group-title {
+    padding: 6px 12px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-faint);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .periph-item {
+    padding: 8px 12px;
+    cursor: pointer;
+    border-radius: 6px;
+    font-size: 13px;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
+  }
+  .periph-item:hover { background: var(--bg-tertiary); color: var(--text-primary); }
+  .periph-item.active {
+    background: linear-gradient(135deg, rgba(102,126,234,0.15), rgba(118,75,162,0.15));
+    color: var(--accent);
+    font-weight: 500;
+  }
+  .periph-item.active::before {
+    content: '';
+    width: 3px;
+    height: 12px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+  .periph-icon {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  /* 中间寄存器列表 */
+  .reg-list-panel {
+    width: 260px;
+    background: var(--bg-panel);
+    border-right: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .reg-list-header {
+    padding: 12px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border-color);
+  }
+  .reg-list-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+  }
+  .reg-count {
+    font-size: 11px;
+    color: var(--text-faint);
+    background: var(--bg-tertiary);
+    padding: 2px 8px;
+    border-radius: 10px;
+  }
+  .reg-list-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px;
+  }
+  .reg-item {
+    padding: 10px 12px;
+    cursor: pointer;
+    border-radius: 6px;
+    margin-bottom: 2px;
+    transition: all 0.15s;
+    border-left: 3px solid transparent;
+  }
+  .reg-item:hover { background: var(--bg-tertiary); }
+  .reg-item.active {
+    background: linear-gradient(135deg, rgba(102,126,234,0.1), rgba(118,75,162,0.1));
+    border-left-color: var(--accent);
+  }
+  .reg-name {
+    font-size: 13px;
+    font-weight: 500;
+    font-family: "Consolas", "Monaco", monospace;
+    color: var(--text-primary);
+  }
+  .reg-offset {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-top: 2px;
+    font-family: "Consolas", monospace;
+  }
+
+  /* 右侧寄存器详情 */
+  .reg-detail-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg-primary);
+  }
+  .detail-top {
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
+  }
+  .detail-header { margin-bottom: 12px; }
+  .detail-header h2 {
+    font-size: 20px;
+    font-family: "Consolas", monospace;
+    color: var(--text-bright);
+    margin-bottom: 4px;
+  }
+  .detail-desc { color: var(--text-muted); font-size: 13px; }
+  .detail-meta {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .meta-tag {
+    font-size: 11px;
+    color: var(--text-secondary);
+    background: var(--bg-tertiary);
+    padding: 4px 10px;
+    border-radius: 12px;
+    font-family: "Consolas", monospace;
+  }
+  .meta-tag.access-ro { background: rgba(245,87,108,0.15); color: var(--color-danger); }
+  .meta-tag.access-rw { background: rgba(102,126,234,0.15); color: var(--accent); }
+  .meta-tag.access-wo { background: rgba(245,158,11,0.15); color: var(--color-warn); }
+  .meta-tag.access-mixed { background: rgba(240,147,251,0.15); color: var(--color-mixed); }
+
+  .detail-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 20px;
+  }
+
+  .bitfield-chart {
+    background: var(--bg-secondary);
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 16px;
+    border: 1px solid var(--border-color);
+  }
+  #bitfieldChart { width: 100%; height: 160px; }
+
+  .value-display {
+    background: var(--bg-secondary);
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 16px;
+    border: 1px solid var(--border-color);
+    display: flex;
+    gap: 20px;
+    align-items: center;
+  }
+  .value-item {
+    flex: 1;
+    text-align: center;
+  }
+  .value-label { font-size: 12px; color: var(--text-dim); margin-bottom: 4px; }
+  .value-hex {
+    font-size: 22px;
+    font-family: "Consolas", monospace;
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .value-bin {
+    font-size: 11px;
+    font-family: "Consolas", monospace;
+    color: var(--text-dim);
+    margin-top: 4px;
+    letter-spacing: 0.5px;
+    word-break: break-all;
+  }
+
+  .bitfield-list {
+    background: var(--bg-secondary);
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    overflow: hidden;
+  }
+  .bf-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-color);
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--text-primary);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .bf-item {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border-soft);
+    cursor: pointer;
+    transition: background 0.15s;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+  .bf-item:last-child { border-bottom: none; }
+  .bf-item:hover { background: var(--bg-tertiary); }
+  .bf-item.active { background: var(--bg-elevated); }
+  .bf-info { flex: 1; }
+  .bf-name {
+    font-weight: 500;
+    font-family: "Consolas", monospace;
+    font-size: 13px;
+    color: var(--text-primary);
+    display: inline-block;
+    margin-right: 8px;
+  }
+  .bf-bits {
+    font-size: 10px;
+    color: var(--text-faint);
+    font-family: "Consolas", monospace;
+    background: var(--bg-darker);
+    padding: 2px 6px;
+    border-radius: 6px;
+  }
+  .bf-desc { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+  .bf-enum {
+    margin-top: 8px;
+    display: none;
+  }
+  .bf-item.active .bf-enum { display: block; }
+  .bf-enum select {
+    width: 100%;
+    padding: 6px 10px;
+    border: 1px solid var(--bg-darker);
+    border-radius: 6px;
+    font-size: 12px;
+    font-family: "Consolas", monospace;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    cursor: pointer;
+    outline: none;
+  }
+  .bf-enum select:focus { border-color: var(--accent); }
+
+  /* ========== 视图2: 地址空间视图 ========== */
+  .view-address {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    display: none;
+  }
+
+  /* 左侧地址面板 */
+  .address-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg-panel);
+    border-right: 1px solid var(--border-color);
+  }
+  .address-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+    background: var(--bg-secondary);
+  }
+  .address-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-dim);
+  }
+  .address-filters {
+    display: flex;
+    gap: 8px;
+  }
+  .filter-btn {
+    padding: 4px 10px;
+    font-size: 11px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .filter-btn.active {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent);
+  }
+
+  /* 地址表排序切换 */
+  .address-sort {
+    display: flex;
+    gap: 4px;
+    padding-left: 8px;
+    border-left: 1px solid var(--border-soft);
+    margin-left: 4px;
+  }
+  .sort-btn {
+    padding: 4px 8px;
+    font-size: 11px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+    color: var(--text-muted);
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-family: inherit;
+  }
+  .sort-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--accent);
+  }
+  .sort-btn.active {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent);
+  }
+
+  .address-map {
+    position: relative;
+    height: 42px;
+    background: var(--bg-tertiary);
+    border-bottom: 1px solid var(--border-color);
+    overflow-x: auto;
+    overflow-y: hidden;
+    cursor: pointer;
+  }
+  .address-map-track {
+    position: relative;
+    top: 0;
+    left: 0;
+    height: 100%;
+    min-width: 100%;
+  }
+  .address-map-segment {
+    position: absolute;
+    top: 2px;
+    height: 16px;
+    border-radius: 1px;
+    transition: all 0.2s;
+    cursor: pointer;
+    z-index: 2;
+  }
+  .address-map-segment:hover {
+    transform: scaleY(1.3);
+    z-index: 4;
+  }
+  .address-map-segment.selected {
+    box-shadow: 0 0 0 1.5px white, 0 0 6px var(--accent);
+    transform: scaleY(1.5);
+    z-index: 5;
+  }
+  .address-map-segment.highlighted {
+    opacity: 0.85;
+    box-shadow: 0 0 3px var(--accent);
+  }
+  .address-map-gap {
+    position: absolute;
+    top: 8px;
+    height: 4px;
+    background: repeating-linear-gradient(
+      90deg,
+      transparent,
+      transparent 2px,
+      var(--border-soft) 2px,
+      var(--border-soft) 4px
+    );
+    opacity: 0.5;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .address-map-gap-compressed {
+    position: absolute;
+    top: 2px;
+    height: 16px;
+    border-radius: 3px;
+    background: rgba(156, 163, 175, 0.2);
+    border: 1px dashed var(--border-soft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+    cursor: help;
+  }
+  .gap-ellipsis {
+    font-size: 10px;
+    color: var(--text-faint);
+    font-weight: bold;
+    letter-spacing: 2px;
+  }
+  .address-map-region {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    border-radius: 2px;
+    opacity: 0.7;
+    z-index: 0;
+  }
+  .address-map-region-label {
+    position: absolute;
+    top: 2px;
+    left: 4px;
+    font-size: 7px;
+    font-weight: 700;
+    color: rgba(0,0,0,0.6);
+    text-shadow: 0 1px 0 rgba(255,255,255,0.5);
+    white-space: nowrap;
+  }
+  .address-map-label {
+    position: absolute;
+    bottom: 0;
+    font-size: 7px;
+    color: var(--text-faint);
+    font-family: "Consolas", monospace;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 3;
+    transform: translateX(-50%);
+    padding-bottom: 2px;
+  }
+  .address-map-scroll-indicator {
+    position: absolute;
+    top: 0;
+    width: 100px;
+    background: rgba(102, 126, 234, 0.2);
+    border-left: 1px solid var(--accent);
+    border-right: 1px solid var(--accent);
+    pointer-events: none;
+    transition: left 0.1s;
+    z-index: 6;
+  }
+  .address-map-tooltip {
+    position: absolute;
+    top: -32px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-size: 10px;
+    white-space: nowrap;
+    display: none;
+    z-index: 100;
+    box-shadow: var(--shadow-md);
+  }
+  .address-map-segment:hover .address-map-tooltip {
+    display: block;
+  }
+
+  .address-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+  }
+
+  /* 分组变化轻量分隔 */
+  .addr-group-tag {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px 4px;
+  }
+  .addr-group-tag:first-child { padding-top: 2px; }
+  .addr-group-tag-line {
+    flex: 1;
+    height: 1px;
+    opacity: 0.35;
+  }
+  .addr-group-tag-name {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: var(--bg-tertiary);
+  }
+
+  /* 按外设排序时的外设小标题 */
+  .addr-periph-tag {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 10px 4px;
+    margin-top: 2px;
+    font-family: "Consolas", monospace;
+  }
+  .addr-periph-tag-name {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+  }
+  .addr-periph-tag-base {
+    font-size: 10px;
+    color: var(--text-faint);
+  }
+
+  /* 地址卡片 —— 美化版 */
+  .addr-card {
+    background: var(--bg-secondary);
+    border-radius: 12px;
+    padding: 11px 14px 11px 16px;
+    margin-bottom: 7px;
+    border: 1px solid var(--border-soft);
+    border-left: 4px solid var(--border-color);
+    transition: border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease, transform 0.2s ease;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+  }
+  .addr-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4px;
+    height: 100%;
+    background: linear-gradient(180deg, var(--card-accent, var(--accent)), transparent);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+  .addr-card:hover {
+    background: var(--bg-elevated);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.08), 0 0 0 1px rgba(102,126,234,0.1);
+    transform: translateY(-2px);
+  }
+  .addr-card:hover::before { opacity: 1; }
+  .addr-card.highlight {
+    border-left-color: var(--accent);
+    background: linear-gradient(135deg, rgba(102,126,234,0.12), var(--bg-secondary) 65%);
+    box-shadow: 0 0 0 2px rgba(102,126,234,0.2), 0 4px 16px rgba(102,126,234,0.1);
+    animation: cardPulse 1.2s ease-out;
+  }
+  .addr-card.reg-highlight {
+    border-left-color: var(--color-success);
+    background: linear-gradient(135deg, rgba(67,233,123,0.12), var(--bg-secondary) 65%);
+    box-shadow: 0 0 0 2px rgba(67,233,123,0.25), 0 4px 16px rgba(67,233,123,0.1);
+  }
+  .addr-card.expanded {
+    background: var(--bg-elevated);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.1), 0 0 0 1px rgba(102,126,234,0.15);
+    transform: translateY(0);
+  }
+  .addr-card.dim { opacity: 0.28; }
+
+  @keyframes cardPulse {
+    0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(102,126,234,0.5); }
+    50% { transform: scale(1.02); box-shadow: 0 0 0 8px rgba(102,126,234,0.1); }
+    100% { transform: scale(1); box-shadow: 0 0 0 2px rgba(102,126,234,0.2); }
+  }
+  @keyframes slideDown {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .addr-card-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .addr-addr {
+    font-family: "Consolas", monospace;
+    font-size: 11px;
+    color: var(--color-warn);
+    font-weight: 700;
+    min-width: 90px;
+    background: linear-gradient(135deg, rgba(245,158,11,0.15), rgba(245,158,11,0.08));
+    padding: 4px 9px;
+    border-radius: 5px;
+    letter-spacing: 0.3px;
+    border: 1px solid rgba(245,158,11,0.2);
+    transition: all 0.2s ease;
+  }
+  .addr-card:hover .addr-addr {
+    background: linear-gradient(135deg, rgba(245,158,11,0.25), rgba(245,158,11,0.12));
+    border-color: rgba(245,158,11,0.4);
+  }
+  .addr-periph {
+    font-size: 10px;
+    color: var(--accent);
+    font-weight: 700;
+    padding: 4px 9px;
+    background: var(--periph-bg, rgba(102,126,234,0.12));
+    color: var(--periph-color, var(--accent));
+    border-radius: 5px;
+    min-width: 46px;
+    text-align: center;
+    letter-spacing: 0.3px;
+    border: 1px solid transparent;
+    transition: all 0.2s ease;
+  }
+  .addr-card:hover .addr-periph {
+    border-color: currentColor;
+    transform: scale(1.05);
+  }
+  .addr-reg {
+    font-family: "Consolas", monospace;
+    font-size: 13px;
+    color: var(--text-primary);
+    font-weight: 700;
+    flex: 1;
+    letter-spacing: 0.2px;
+  }
+  .addr-access {
+    font-size: 9px;
+    padding: 3px 7px;
+    border-radius: 4px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+  }
+  .addr-access.ro { background: rgba(245,87,108,0.18); color: var(--color-danger); border: 1px solid rgba(245,87,108,0.3); }
+  .addr-access.rw { background: rgba(102,126,234,0.18); color: var(--accent); border: 1px solid rgba(102,126,234,0.3); }
+  .addr-access.wo { background: rgba(245,158,11,0.18); color: var(--color-warn); border: 1px solid rgba(245,158,11,0.3); }
+  .addr-access.mixed { background: rgba(240,147,251,0.18); color: var(--color-mixed); border: 1px solid rgba(240,147,251,0.3); }
+  .addr-expand-icon {
+    font-size: 11px;
+    color: var(--text-faint);
+    transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s;
+    flex-shrink: 0;
+    margin-left: 2px;
+  }
+  .addr-expand-hint {
+    font-size: 9px;
+    color: var(--text-faint);
+    padding: 2px 6px;
+    background: var(--bg-tertiary);
+    border-radius: 4px;
+    opacity: 0;
+    transform: translateX(-5px);
+    transition: opacity 0.2s ease, transform 0.2s ease, color 0.2s ease;
+    pointer-events: none;
+  }
+  .addr-card:hover .addr-expand-hint {
+    opacity: 1;
+    transform: translateX(0);
+    color: var(--accent);
+  }
+  .addr-card.expanded .addr-expand-hint {
+    opacity: 0;
+    transform: translateX(5px);
+  }
+  .addr-reg-desc {
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.7;
+    margin-bottom: 12px;
+    padding: 0 4px;
+  }
+  .addr-card.expanded .addr-expand-icon { transform: rotate(180deg); color: var(--accent); }
+
+  /* 位图条 —— 美化版 */
+  .bitmap-row {
+    display: flex;
+    align-items: stretch;
+    height: 24px;
+    border-radius: 6px;
+    overflow: hidden;
+    gap: 1px;
+    margin-top: 10px;
+    box-shadow: inset 0 0 0 1px var(--border-soft);
+    transition: box-shadow 0.2s ease;
+  }
+  .addr-card:hover .bitmap-row {
+    box-shadow: inset 0 0 0 1px var(--border-color);
+  }
+  .bitmap-cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 8px;
+    font-weight: 700;
+    color: rgba(255,255,255,0.95);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    transition: filter 0.15s, transform 0.2s ease, box-shadow 0.2s ease;
+    cursor: pointer;
+    position: relative;
+    animation: cellAppear 0.5s ease-out backwards;
+  }
+  @keyframes cellAppear {
+    from { opacity: 0; transform: scaleY(0); }
+    to { opacity: 1; transform: scaleY(1); }
+  }
+  .bitmap-cell:hover {
+    filter: brightness(1.4);
+    transform: scaleY(1.15);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    z-index: 2;
+  }
+  .bitmap-cell.reserved {
+    background: linear-gradient(135deg, var(--bg-tertiary), var(--bg-secondary));
+    color: var(--text-bitmap-dim);
+    background-image: repeating-linear-gradient(
+      45deg,
+      var(--bg-tertiary),
+      var(--bg-tertiary) 2px,
+      var(--bg-secondary) 2px,
+      var(--bg-secondary) 4px
+    );
+  }
+  .bitmap-cell.bf-cell {
+    flex-direction: column;
+    padding: 1px 2px;
+    gap: 0;
+    border-radius: 2px;
+  }
+  .bf-cell-label {
+    font-size: 7px;
+    font-weight: 700;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .bf-cell-bitrange {
+    font-size: 6px;
+    opacity: 0.85;
+    font-family: "Consolas", monospace;
+    text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+  }
+  .bitmap-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 8px;
+    color: var(--text-bitmap-dim);
+    margin-top: 3px;
+    font-family: "Consolas", monospace;
+  }
+
+  /* 展开详情区域 */
+  .addr-detail {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .addr-card.expanded .addr-detail {
+    max-height: 800px;
+  }
+  .addr-detail-inner {
+    padding: 14px 0 4px;
+    margin-top: 10px;
+    border-top: 1px dashed var(--border-color);
+    animation: slideDown 0.4s ease;
+  }
+  .addr-desc {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-bottom: 12px;
+    line-height: 1.65;
+    padding: 10px 12px;
+    background: rgba(102,126,234,0.04);
+    border-left: 3px solid var(--accent);
+    border-radius: 0 6px 6px 0;
+  }
+  .addr-meta-row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .addr-meta-item {
+    font-size: 11px;
+    color: var(--text-dim);
+    background: var(--bg-tertiary);
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border-soft);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .addr-meta-item span {
+    font-family: "Consolas", monospace;
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+  .addr-bf-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-dim);
+    margin: 14px 0 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .addr-bf-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, var(--border-soft), transparent);
+  }
+  .addr-bf-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 10px;
+    margin-bottom: 4px;
+    border-radius: 6px;
+    background: rgba(102,126,234,0.03);
+    border: 1px solid transparent;
+    font-size: 11px;
+    transition: all 0.2s ease;
+    animation: bfRowAppear 0.4s ease-out backwards;
+  }
+  @keyframes bfRowAppear {
+    from { opacity: 0; transform: translateX(-8px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  .addr-bf-row:hover {
+    background: rgba(102,126,234,0.08);
+    border-color: rgba(102,126,234,0.2);
+    transform: translateX(2px);
+  }
+  .addr-bf-row:last-child { border-bottom: none; }
+  .addr-bf-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-top: 3px;
+    flex-shrink: 0;
+    box-shadow: 0 0 0 2px rgba(255,255,255,0.1);
+  }
+  .addr-bf-name {
+    font-family: "Consolas", monospace;
+    color: var(--text-primary);
+    font-weight: 700;
+    min-width: 80px;
+  }
+  .addr-bf-bits {
+    font-family: "Consolas", monospace;
+    color: var(--text-faint);
+    min-width: 60px;
+    font-size: 10px;
+    background: var(--bg-tertiary);
+    padding: 2px 5px;
+    border-radius: 3px;
+    text-align: center;
+  }
+  .addr-bf-desc {
+    color: var(--text-muted);
+    flex: 1;
+    line-height: 1.5;
+    font-size: 11px;
+  }
+  .addr-bf-access {
+    font-size: 9px;
+    color: var(--text-dim);
+    padding: 2px 6px;
+    background: var(--bg-tertiary);
+    border-radius: 3px;
+    flex-shrink: 0;
+    font-weight: 600;
+  }
+  .addr-bf-access.ro { background: rgba(245,87,108,0.15); color: var(--color-danger); }
+  .addr-bf-access.rw { background: rgba(102,126,234,0.15); color: var(--accent); }
+  .addr-bf-access.wo { background: rgba(245,158,11,0.15); color: var(--color-warn); }
+  .addr-bf-access.mixed { background: rgba(240,147,251,0.15); color: var(--color-mixed); }
+
+  /* 右侧外设面板 */
+  .periph-panel {
+    width: 320px;
+    background: var(--bg-secondary);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .periph-panel-header {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--bg-secondary);
+  }
+  .periph-panel-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-dim);
+  }
+  .periph-panel-info {
+    font-size: 11px;
+    color: var(--text-faint);
+  }
+
+  .periph-panel-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+  }
+  .periph-card {
+    background: var(--bg-tertiary);
+    border-radius: 10px;
+    padding: 12px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+    border: 2px solid transparent;
+  }
+  .periph-card:hover { background: var(--bg-elevated); transform: translateY(-1px); }
+  .periph-card.selected {
+    border-color: var(--accent);
+    background: rgba(102,126,234,0.1);
+    box-shadow: var(--shadow-glow);
+  }
+  .periph-card.highlighted {
+    border-color: var(--color-success);
+    background: rgba(67,233,123,0.1);
+  }
+  .periph-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .periph-card-name {
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text-primary);
+    font-family: "Consolas", monospace;
+  }
+  .periph-card-base {
+    font-size: 10px;
+    font-family: "Consolas", monospace;
+    color: var(--color-warn);
+    background: rgba(245,158,11,0.12);
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-weight: 600;
+  }
+  .periph-card-base.unknown {
+    color: var(--text-faint);
+    background: var(--bg-darker);
+  }
+  .periph-card-desc {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    line-height: 1.4;
+  }
+  .periph-card-stats {
+    display: flex;
+    gap: 12px;
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+  .periph-card-stats span {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .periph-card-stats .icon {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  /* 关联信息面板 */
+  .relations-panel {
+    padding: 12px;
+    border-top: 1px solid var(--border-color);
+    display: none;
+    background: var(--bg-panel);
+    max-height: 40%;
+    overflow-y: auto;
+  }
+  .relations-panel.active { display: block; }
+  .relations-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+  }
+
+  /* AI助手面板 */
+  .ai-panel {
+    width: 280px;
+    background: var(--bg-secondary);
+    display: flex;
+    flex-direction: column;
+    border-left: 1px solid var(--border-color);
+    overflow: hidden;
+  }
+  .ai-panel-header {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(102,126,234,0.08);
+    cursor: pointer;
+  }
+  .ai-logo {
+    font-size: 16px;
+  }
+  .ai-panel-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    flex: 1;
+  }
+  .ai-toggle {
+    font-size: 10px;
+    color: var(--text-faint);
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 3px;
+    transition: all 0.2s;
+  }
+  .ai-toggle:hover { background: var(--bg-tertiary); }
+  .ai-panel-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+    display: block;
+  }
+  .ai-panel-body.collapsed {
+    display: none;
+  }
+  .ai-search-box {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+  .ai-search-box input {
+    flex: 1;
+    padding: 6px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    font-size: 12px;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    outline: none;
+  }
+  .ai-search-box input:focus { border-color: var(--accent); }
+  .ai-search-btn {
+    padding: 0 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--bg-tertiary);
+    cursor: pointer;
+    font-size: 14px;
+    transition: all 0.2s;
+  }
+  .ai-search-btn:hover { background: var(--bg-elevated); }
+  .ai-pdf-selector {
+    margin-bottom: 10px;
+  }
+  .ai-pdf-selector select {
+    width: 100%;
+    padding: 6px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    font-size: 11px;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    outline: none;
+    cursor: pointer;
+  }
+  .ai-results {
+    font-size: 12px;
+  }
+  .ai-result-item {
+    padding: 8px;
+    background: var(--bg-tertiary);
+    border-radius: 6px;
+    margin-bottom: 6px;
+    cursor: pointer;
+    transition: all 0.2s;
+    border-left: 3px solid transparent;
+  }
+  .ai-result-item:hover {
+    background: var(--bg-elevated);
+    border-left-color: var(--accent);
+  }
+  .ai-result-title {
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ai-result-meta {
+    font-size: 10px;
+    color: var(--text-faint);
+    display: flex;
+    gap: 8px;
+  }
+  .ai-result-page {
+    color: var(--color-warn);
+    font-family: "Consolas", monospace;
+  }
+  .ai-empty {
+    text-align: center;
+    color: var(--text-faint);
+    font-size: 11px;
+    padding: 20px 10px;
+  }
+  .ai-loading {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 11px;
+    padding: 15px;
+  }
+  .relation-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    background: var(--bg-tertiary);
+    border-radius: 6px;
+    margin-bottom: 4px;
+    font-size: 12px;
+  }
+  .relation-arrow {
+    color: var(--accent);
+    font-size: 14px;
+  }
+  .relation-target {
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+  .relation-type {
+    font-size: 10px;
+    color: var(--text-muted);
+    background: var(--bg-darker);
+    padding: 2px 6px;
+    border-radius: 4px;
+    margin-left: auto;
+  }
+
+  /* ========== 视图3: 引脚视图 ========== */
+  .view-pin {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    display: none;
+  }
+  .pin-svg-panel {
+    flex: 1;
+    overflow: auto;
+    background: var(--bg-panel);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+  }
+  .pin-svg-header {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    flex-shrink: 0;
+  }
+  .pin-svg-title {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-secondary);
+  }
+  .pin-legend {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .pin-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+  .pin-legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+  }
+  .pin-svg-wrap {
+    flex-shrink: 0;
+  }
+  .pin-svg-wrap svg {
+    display: block;
+  }
+  .pin-svg-pin {
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .pin-svg-pin:hover { opacity: 0.8; }
+  .pin-svg-pin.dim { opacity: 0.25; }
+  .pin-svg-label {
+    font-family: "Consolas", monospace;
+    font-size: 9px;
+    pointer-events: none;
+    user-select: none;
+  }
+  .pin-svg-num {
+    font-family: "Consolas", monospace;
+    font-size: 7px;
+    fill: var(--text-faint);
+    pointer-events: none;
+    user-select: none;
+  }
+
+  /* 引脚详情面板 */
+  .pin-detail-panel {
+    width: 320px;
+    background: var(--bg-secondary);
+    border-left: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .pin-detail-header {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
+  }
+  .pin-detail-name {
+    font-size: 20px;
+    font-weight: 700;
+    font-family: "Consolas", monospace;
+    color: var(--text-bright);
+    margin-bottom: 4px;
+  }
+  .pin-detail-type {
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+    display: inline-block;
+  }
+  .pin-detail-desc {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 8px;
+    line-height: 1.5;
+  }
+  .pin-detail-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+  }
+  .pin-func-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .pin-func-item {
+    background: var(--bg-tertiary);
+    border-radius: 8px;
+    padding: 10px 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+    border: 1px solid transparent;
+  }
+  .pin-func-item:hover {
+    background: var(--bg-elevated);
+    border-color: var(--accent);
+  }
+  .pin-func-item.active {
+    background: rgba(102,126,234,0.12);
+    border-color: var(--accent);
+  }
+  .pin-func-name {
+    font-family: "Consolas", monospace;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .pin-func-periph {
+    font-size: 10px;
+    color: var(--accent);
+    margin-top: 3px;
+  }
+  .pin-func-desc {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 3px;
+  }
+  .pin-detail-empty {
+    text-align: center;
+    color: var(--text-faint);
+    font-size: 13px;
+    padding: 40px 16px;
+  }
+
+  /* 引脚类型颜色 */
+  .pin-type-power   { background: #f5576c; color: white; }
+  .pin-type-ground  { background: #555; color: white; }
+  .pin-type-gpio    { background: #667eea; color: white; }
+  .pin-type-reset   { background: #f59e0b; color: white; }
+  .pin-type-clock   { background: #43e97b; color: white; }
+  .pin-type-debug   { background: #f093fb; color: white; }
+  .pin-type-analog  { background: #4facfe; color: white; }
+  .pin-type-boot    { background: #fa709a; color: white; }
+
+  /* 滚动条 */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-hover); }
+</style>
+</head>
+<body>
+<div class="navbar">
+  <div class="navbar-left">
+    <div class="navbar-title">寄存器可视化工具</div>
+    <div class="navbar-buttons">
+      <button class="nav-btn active" data-view="peripheral">外设树视图</button>
+      <button class="nav-btn" data-view="address">地址空间视图</button>
+      <button class="nav-btn" data-view="pin">引脚视图</button>
+    </div>
+  </div>
+  <div class="navbar-right">
+    <select id="chipSelector" onchange="loadChipData(this.value)"></select>
+    <button class="upload-pdf-btn" onclick="showUploadDialog()">📤 上传PDF</button>
+  </div>
+</div>
+
+<div class="upload-dialog" id="uploadDialog">
+  <div class="upload-dialog-mask" onclick="hideUploadDialog()"></div>
+  <div class="upload-dialog-body">
+    <div class="upload-dialog-header">
+      <h3>上传数据手册</h3>
+      <button class="upload-dialog-close" onclick="hideUploadDialog()">×</button>
+    </div>
+    <div class="upload-mode-selector">
+      <label>
+        <input type="radio" name="parseMode" value="regex" checked>
+        <span>⚡ 快速模式</span>
+        <span class="mode-desc">基于文本模式匹配，速度快</span>
+      </label>
+      <label>
+        <input type="radio" name="parseMode" value="llm">
+        <span>🧠 AI智能模式</span>
+        <span class="mode-desc">基于LLM解析，更精准</span>
+      </label>
+    </div>
+    <div class="upload-dropzone" id="uploadDropzone">
+      <div class="upload-icon">📄</div>
+      <div class="upload-title">拖拽 PDF 文件到这里</div>
+      <div class="upload-subtitle">或点击选择文件</div>
+      <div class="upload-formats">支持 .pdf 格式的芯片数据手册</div>
+      <input type="file" id="uploadFileInput" accept=".pdf" style="display:none;" onchange="handleFileSelect(event)">
+    </div>
+    <div class="upload-progress" id="uploadProgress" style="display:none;">
+      <div class="progress-title" id="progressTitle">正在上传...</div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <div class="progress-text" id="progressText">0%</div>
+      <div class="progress-logs" id="progressLogs">
+        <div class="logs-header">
+          <span>📋 解析日志</span>
+          <button class="logs-toggle" onclick="toggleLogs()" id="logsToggleBtn">展开</button>
+        </div>
+        <div class="logs-content" id="logsContent"></div>
+      </div>
+      <div class="error-details" id="errorDetails"></div>
+      <button class="error-retry-btn" id="errorRetryBtn" onclick="retryParse()">重新解析</button>
+    </div>
+    <div class="upload-result" id="uploadResult" style="display:none;">
+      <div class="result-icon">✅</div>
+      <div class="result-title">解析完成！</div>
+      <div class="result-stats" id="resultStats"></div>
+      <button class="result-btn" onclick="applyParsedData()">应用到可视化</button>
+    </div>
+  </div>
+</div>
+
+<div class="app">
+  <!-- ========== 视图1: 外设树视图 ========== -->
+  <div class="view-peripheral" id="viewPeripheral">
+    <!-- 左侧外设树 -->
+    <div class="peripheral-sidebar">
+      <div class="peripheral-sidebar-header">外设列表</div>
+      <div class="peripheral-tree" id="peripheralTree"></div>
+    </div>
+
+    <!-- 中间寄存器列表 -->
+    <div class="reg-list-panel">
+      <div class="reg-list-header">
+        <span class="reg-list-title">寄存器</span>
+        <span class="reg-count" id="regCount">0</span>
+      </div>
+      <div class="reg-list-scroll" id="regList"></div>
+    </div>
+
+    <!-- 右侧寄存器详情 -->
+    <div class="reg-detail-panel">
+      <div class="detail-top">
+        <div class="detail-header">
+          <h2 id="regName">REG_NAME</h2>
+          <div class="detail-desc" id="regDesc">寄存器描述</div>
+        </div>
+        <div class="detail-meta" id="regMeta"></div>
+      </div>
+      <div class="detail-body">
+        <div class="bitfield-chart">
+          <div id="bitfieldChart"></div>
+        </div>
+        <div class="value-display">
+          <div class="value-item">
+            <div class="value-label">当前值 (HEX)</div>
+            <div class="value-hex" id="valueHex">0x00000000</div>
+          </div>
+          <div class="value-item">
+            <div class="value-label">当前值 (BIN)</div>
+            <div class="value-bin" id="valueBin">00000000</div>
+          </div>
+        </div>
+        <div class="bitfield-list">
+          <div class="bf-header">
+            <span>位域详情</span>
+            <span style="font-size:11px;color:var(--text-dim);">点击展开设置值</span>
+          </div>
+          <div id="bfList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 视图2: 地址空间视图 ========== -->
+  <div class="view-address" id="viewAddress">
+    <!-- 左侧地址表 -->
+    <div class="address-panel">
+      <div class="address-header">
+        <span class="address-title">地址映射</span>
+        <div class="address-filters">
+          <button class="filter-btn active" data-filter="all">全部</button>
+          <button class="filter-btn" data-filter="highlighted">关联高亮</button>
+          <button class="filter-btn" data-filter="selected">选中外设</button>
+        </div>
+        <div class="address-sort">
+          <button class="sort-btn active" data-sort="address" title="按地址排序">⇅ 地址</button>
+          <button class="sort-btn" data-sort="peripheral" title="按外设排序">▤ 外设</button>
+        </div>
+      </div>
+      <!-- 地址条可视化 -->
+      <div class="address-map">
+        <div class="address-map-track" id="addressMapTrack"></div>
+        <div class="address-map-scroll-indicator" id="addressMapIndicator"></div>
+      </div>
+      <div class="address-scroll" id="addressScroll"></div>
+    </div>
+
+    <!-- 右侧外设面板 -->
+    <div class="periph-panel">
+      <div class="periph-panel-header">
+        <span class="periph-panel-title">外设列表</span>
+        <span class="periph-panel-info" id="periphCount">0 个外设</span>
+      </div>
+      <div class="periph-panel-body" id="periphCards"></div>
+      <div class="relations-panel" id="relationsPanel">
+        <div class="relations-title">关联关系</div>
+        <div id="relationsList"></div>
+      </div>
+    </div>
+
+    <!-- AI助手面板 -->
+    <div class="ai-panel">
+      <div class="ai-panel-header">
+        <div class="ai-logo">🤖</div>
+        <span class="ai-panel-title">AI 助手</span>
+        <button class="ai-toggle" id="aiToggle">▼</button>
+      </div>
+      <div class="ai-panel-body" id="aiPanelBody">
+        <div class="ai-search-box">
+          <input type="text" id="aiSearchInput" placeholder="搜索数据手册章节...">
+          <button class="ai-search-btn" id="aiSearchBtn">🔍</button>
+        </div>
+        <div class="ai-pdf-selector">
+          <select id="aiPdfSelector">
+            <option value="">选择数据手册</option>
+          </select>
+        </div>
+        <div class="ai-results" id="aiResults"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 视图3: 引脚视图 ========== -->
+  <div class="view-pin" id="viewPin">
+    <!-- 左侧 SVG 封装图 -->
+    <div class="pin-svg-panel">
+      <div class="pin-svg-header">
+        <span class="pin-svg-title" id="pinSvgTitle">芯片引脚图</span>
+        <div class="pin-legend" id="pinLegend"></div>
+      </div>
+      <div class="pin-svg-wrap" id="pinSvgWrap"></div>
+    </div>
+
+    <!-- 右侧引脚详情 -->
+    <div class="pin-detail-panel">
+      <div class="pin-detail-header" id="pinDetailHeader">
+        <div class="pin-detail-name">点击引脚查看详情</div>
+      </div>
+      <div class="pin-detail-body" id="pinDetailBody">
+        <div class="pin-detail-empty">选择左侧封装图上的引脚</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ========== 全局状态 ==========
+let chipData = null;
+let currentPeriph = null;
+let currentReg = null;
+let currentRegValue = 0;
+let bitfieldChart = null;
+let currentView = 'peripheral';
+let selectedPeriphName = null;
+let highlightedPeriphNames = [];
+let highlightedRegisters = [];
+let pinData = null;
+let selectedPinNum = null;
+let parsedSvdData = null;
+let uploadedPdfPath = null;
+let _currentTaskId = null;
+let _pollingInterval = null;
+let _logsExpanded = false;
+let _lastLogCount = 0;
+let _pendingFile = null;
+const API_BASE = '';
+
+// ========== 颜色方案 ==========
+const BF_COLORS = [
+  '#667eea', '#764ba2', '#f093fb', '#f5576c',
+  '#4facfe', '#00f2fe', '#43e97b', '#38f9d7',
+  '#fa709a', '#fee140', '#30cfd0', '#6dd5ed',
+  '#ff9a9e', '#a18cd1', '#fbc2eb', '#84fab0'
+];
+
+// ========== 已知芯片基地址映射表 ==========
+const KNOWN_BASE_ADDR_MAPS = {
+  'STM32F1': {
+    'CRC':   0x40023000,
+    'PWR':   0x40007000,
+    'BKP':   0x40006C00,
+    'RCC':   0x40021000,
+    'GPIO':  0x40010800, 'GPIOA': 0x40010800, 'GPIOB': 0x40010C00,
+    'GPIOC': 0x40011000, 'GPIOD': 0x40011400, 'GPIOE': 0x40011800,
+    'AFIO':  0x40010000,
+    'EXTI':  0x40010400,
+    'DMA':   0x40020000, 'DMA1':  0x40020000, 'DMA2': 0x40020400,
+    'NVIC':  0xE000E100,
+    'SCB':   0xE000ED00,
+    'STK':   0xE000E010,
+    'FLASH': 0x40022000,
+    'USART': 0x40013800, 'USART1': 0x40013800, 'USART2': 0x40004400, 'USART3': 0x40004800,
+    'UART':  0x40004C00, 'UART4': 0x40004C00, 'UART5': 0x40005000,
+    'SPI':   0x40013000, 'SPI1': 0x40013000, 'SPI2': 0x40003800, 'SPI3': 0x40003C00,
+    'I2C':   0x40005400, 'I2C1': 0x40005400, 'I2C2': 0x40005800,
+    'TIM':   0x40012C00,
+    'TIM1':  0x40012C00, 'TIM2': 0x40000000, 'TIM3': 0x40000400,
+    'TIM4':  0x40000800, 'TIM5': 0x40000C00, 'TIM6': 0x40001000,
+    'TIM7':  0x40001400, 'TIM8': 0x40013400, 'TIM9': 0x40012C00,
+    'TIM1 and TIM8': 0x40012C00,
+    'TIM6 and TIM7': 0x40001000,
+    'ADC':   0x40012400, 'ADC1': 0x40012400, 'ADC2': 0x40012800, 'ADC3': 0x40013C00,
+    'DAC':   0x40007400,
+    'CAN':   0x40006400, 'CAN1': 0x40006400,
+    'RTC':   0x40002800,
+    'IWDG':  0x40003000,
+    'WWDG':  0x40002C00,
+    'FSMC':  0xA0000000,
+    'SDIO':  0x40018000,
+    'USB':   0x40005C00,
+    'OTG_FS':0x40005C00,
+    'ETH':   0x40028000,
+    'DBGMCU':0xE0042000,
+  }
+};
+
+// ========== 外设分组配色方案 ==========
+const GROUP_COLORS = {
+  'System':       { primary: '#f093fb', light: 'rgba(240,147,251,0.12)', border: '#f093fb' },
+  'GPIO':         { primary: '#667eea', light: 'rgba(102,126,234,0.12)', border: '#667eea' },
+  'Analog':       { primary: '#4facfe', light: 'rgba(79,172,254,0.12)', border: '#4facfe' },
+  'Timer':        { primary: '#43e97b', light: 'rgba(67,233,123,0.12)', border: '#43e97b' },
+  'Connectivity': { primary: '#fa709a', light: 'rgba(250,112,154,0.12)', border: '#fa709a' },
+  'Memory':       { primary: '#f59e0b', light: 'rgba(245,158,11,0.12)', border: '#f59e0b' },
+  'Watchdog':     { primary: '#f5576c', light: 'rgba(245,87,108,0.12)', border: '#f5576c' },
+  'Other':        { primary: '#888888', light: 'rgba(136,136,136,0.12)', border: '#888888' },
+};
+
+function getGroupColor(group) {
+  return GROUP_COLORS[group] || GROUP_COLORS['Other'];
+}
+
+// ========== 芯片文件列表 ==========
+const CHIP_FILES = [
+  { name: 'STM32F10xxx (提取)', path: '../data/samples/stm32f10xxx.json', pins: '../data/samples/stm32f103c8t6_pins.json' },
+  { name: 'STM32F103C8 (示例)', path: '../data/samples/stm32f103c8.json', pins: '../data/samples/stm32f103c8t6_pins.json' },
+  { name: 'STM32F103xx (SVD)', path: '../data/samples/stm32f103xx_svd.json', pins: '../data/samples/stm32f103c8t6_pins.json' },
+  { name: 'STM32F10xxx (SVD JSON)', path: '../data/samples/stm32f10xxx.svd.json', pins: '../data/samples/stm32f103c8t6_pins.json' },
+];
+
+// ========== 引脚类型颜色 ==========
+const PIN_TYPE_COLORS = {
+  'power':  '#f5576c',
+  'ground': '#555555',
+  'gpio':   '#667eea',
+  'reset':  '#f59e0b',
+  'clock':  '#43e97b',
+  'debug':  '#f093fb',
+  'analog': '#4facfe',
+  'boot':   '#fa709a',
+};
+const PIN_TYPE_LABELS = {
+  'power': '电源', 'ground': '地', 'gpio': 'GPIO',
+  'reset': '复位', 'clock': '时钟', 'debug': '调试',
+  'analog': '模拟', 'boot': '启动',
+};
+
+// ========== 加载数据 ==========
+async function loadChipData(jsonPath) {
+  const selector = document.getElementById('chipSelector');
+  if (selector.options.length === 0) {
+    CHIP_FILES.forEach((c, i) => {
+      const opt = document.createElement('option');
+      opt.value = c.path;
+      opt.textContent = c.name;
+      selector.appendChild(opt);
+    });
+  }
+  if (jsonPath) selector.value = jsonPath;
+
+  try {
+    const resp = await fetch(jsonPath || CHIP_FILES[0].path);
+    chipData = await resp.json();
+    chipData = adaptSvdJsonToOldFormat(chipData);
+    postProcessChipData();
+    // 同时加载引脚数据
+    const chipFile = CHIP_FILES.find(c => c.path === (jsonPath || CHIP_FILES[0].path));
+    if (chipFile && chipFile.pins) {
+      try {
+        const pinResp = await fetch(chipFile.pins);
+        pinData = await pinResp.json();
+      } catch (e) {
+        console.log('引脚数据加载失败', e);
+        pinData = null;
+      }
+    }
+    initApp();
+  } catch (e) {
+    console.log('fetch失败，等待内联数据...');
+  }
+}
+
+function initWithData(data) {
+  chipData = adaptSvdJsonToOldFormat(data);
+  postProcessChipData();
+  initApp();
+}
+
+// ========== SVD JSON 格式适配层 ==========
+function adaptSvdJsonToOldFormat(data) {
+  if (!data || !data.device || !data.peripherals) {
+    return data;
+  }
+
+  const oldFormat = {
+    format_version: "1.0",
+    chip: {
+      name: data.device.name || '',
+      vendor: data.device.vendor || '',
+      family: data.device.family || '',
+      series: data.device.series || '',
+      core: data.device.core || '',
+      description: data.device.description ? 
+        (data.device.description.zh || data.device.description.en || '') : ''
+    },
+    peripherals: {},
+    config_relations: {},
+    metadata: {}
+  };
+
+  data.peripherals.forEach(p => {
+    const oldPeriph = {
+      name: p.name,
+      base_address: p.base_address || 0,
+      description: p.description ? 
+        (p.description.zh || p.description.en || '') : '',
+      group: p.group_name || 'Other',
+      registers: []
+    };
+
+    p.registers.forEach(r => {
+      const oldReg = {
+        name: r.name,
+        offset: r.address_offset || 0,
+        description: r.description ? 
+          (r.description.zh || r.description.en || '') : '',
+        access: r.access === 'read-write' ? 'RW' :
+                r.access === 'read-only' ? 'RO' :
+                r.access === 'write-only' ? 'WO' : 'RW',
+        reset_value: r.reset_value,
+        width: r.size || 32,
+        bitfields: []
+      };
+
+      if (r.fields) {
+        r.fields.forEach(f => {
+          const oldBf = {
+            name: f.name,
+            bits: [f.bit_offset, f.bit_offset + f.bit_width - 1],
+            description: f.description ? 
+              (f.description.zh || f.description.en || '') : '',
+            access: f.access === 'read-write' ? 'RW' :
+                    f.access === 'read-only' ? 'RO' :
+                    f.access === 'write-only' ? 'WO' : 
+                    (r.access === 'read-write' ? 'RW' : 
+                     r.access === 'read-only' ? 'RO' : 'WO'),
+            reset_value: f.reset_value,
+            enum_values: null
+          };
+
+          if (f.enumerated_values && f.enumerated_values.length > 0) {
+            oldBf.enum_values = {};
+            f.enumerated_values.forEach(ev => {
+              const desc = ev.description ? 
+                (ev.description.zh || ev.description.en || ev.name) : ev.name;
+              oldBf.enum_values[ev.value.toString()] = desc;
+            });
+          }
+
+          oldReg.bitfields.push(oldBf);
+        });
+      }
+
+      oldPeriph.registers.push(oldReg);
+    });
+
+    oldFormat.peripherals[p.name] = oldPeriph;
+  });
+
+  return oldFormat;
+}
+
+// ========== 数据后处理 ==========
+// 1) 补全缺失的 base_address
+// 2) 规范化 register_interactions 路径
+// 3) 若 peripheral_dependencies 为空，从 interactions 推导
+function postProcessChipData() {
+  if (!chipData) return;
+
+  // 1) 补全 base_address
+  const family = (chipData.chip && chipData.chip.family) || '';
+  const chipName = (chipData.chip && chipData.chip.name) || '';
+  let baseMap = null;
+  if (family && KNOWN_BASE_ADDR_MAPS[family]) baseMap = KNOWN_BASE_ADDR_MAPS[family];
+  else {
+    // 按 chip name 前缀匹配
+    for (const key of Object.keys(KNOWN_BASE_ADDR_MAPS)) {
+      if (chipName.startsWith(key) || family.startsWith(key)) {
+        baseMap = KNOWN_BASE_ADDR_MAPS[key];
+        break;
+      }
+    }
+  }
+  if (baseMap) {
+    Object.values(chipData.peripherals).forEach(p => {
+      if (p.base_address == null) {
+        if (baseMap[p.name] != null) {
+          p.base_address = baseMap[p.name];
+        }
+      }
+    });
+  }
+
+  // 2) 规范化 register_interactions 路径
+  if (chipData.config_relations && chipData.config_relations.register_interactions) {
+    chipData.config_relations.register_interactions.forEach(i => {
+      if (i.trigger_register) i.trigger_register = normalizeRegPath(i.trigger_register);
+      if (i.affected_register) i.affected_register = normalizeRegPath(i.affected_register);
+    });
+  }
+
+  // 3) 推导 peripheral_dependencies
+  if (chipData.config_relations) {
+    const deps = chipData.config_relations.peripheral_dependencies || [];
+    if (deps.length === 0 && chipData.config_relations.register_interactions) {
+      const periphNames = Object.keys(chipData.peripherals);
+      const derived = new Map(); // key: from->to
+      chipData.config_relations.register_interactions.forEach(i => {
+        const tr = i.trigger_register || '';
+        const ar = i.affected_register || '';
+        if (!tr || !ar) return;
+        const tp = tr.split('.')[0];
+        const ap = ar.split('.')[0];
+        if (!tp || !ap || tp === ap) return;
+        // 必须是已存在外设
+        if (!periphNames.includes(tp) || !periphNames.includes(ap)) return;
+        const key = tp + '->' + ap;
+        if (!derived.has(key)) {
+          derived.set(key, {
+            from_peripheral: tp,
+            to_peripheral: ap,
+            type: 'data_path',
+            control_register: tr,
+            control_bit: i.trigger_bitfield || null,
+            description: i.effect || ''
+          });
+        }
+      });
+      chipData.config_relations.peripheral_dependencies = Array.from(derived.values());
+    }
+  }
+}
+
+// 规范化寄存器路径为 "PERIPH.REG[.BF]" 形式
+// 处理: GPIOx_BSRR, GPIOx.BSRR, TIMx_EGR, DMACCxConfig, CRC.CRC_CR.RESET, GPIOA.ODR 等
+function normalizeRegPath(path) {
+  if (!path) return path;
+  let s = String(path).trim();
+  if (!s) return s;
+
+  // 1) 下划线 → 点 (GPIOx_BSRR → GPIOx.BSRR; TIMx_EGR → TIMx.EGR)
+  //    但仅当下划线前是字母+数字组合且后面是大写段时
+  s = s.replace(/_/g, '.');
+
+  // 2) 去掉通配符 x/X (GPIOx → GPIO, TIMx → TIM, DMAx → DMA)
+  //    仅当 x 后面跟 . 或位于末尾
+  s = s.replace(/([A-Z]+)x\./g, '$1.');
+  s = s.replace(/([A-Z]+)x$/g, '$1');
+
+  // 3) 处理 DMA 寄存器: DMACCR → DMA.CCR, DMAISR → DMA.ISR 等
+  //    如果以 DMA 开头且没有点，在第4个字符后插入点
+  const parts = s.split('.').filter(p => p.length > 0);
+  if (parts.length >= 1) {
+    const first = parts[0];
+    // CRC.CRC_CR → CRC.CR (去重复外设名前缀)
+    if (parts.length >= 2) {
+      // 形如 CRC.CRC_CR → CRC.CR (移除第二段开头的重复外设名)
+      if (parts[1].startsWith(first + '_')) {
+        parts[1] = parts[1].slice(first.length + 1);
+      } else if (parts[1].startsWith(first)) {
+        // 形如 DAC.DAC_CR → DAC.CR
+        const rest = parts[1].slice(first.length);
+        if (rest.length > 0 && rest !== parts[1]) {
+          parts[1] = rest.replace(/^_/, '');
+        }
+      }
+    }
+    s = parts.join('.');
+  }
+
+  // 4) 大写外设名提取: 如果没有点，尝试在第一个大写字母边界分割
+  //    例: DMACCR → DMA.CCR (DMA 后跟 CCR)
+  if (!s.includes('.')) {
+    // 常见外设前缀
+    const prefixes = ['GPIO','USART','UART','SPI','I2C','TIM','ADC','DAC','CAN','DMA','RCC','PWR','BKP','CRC','RTC','IWDG','WWDG','FSMC','SDIO','USB','ETH','EXTI','AFIO','NVIC','FLASH','SCB','STK','DBGMCU'];
+    for (const pf of prefixes) {
+      if (s.startsWith(pf) && s.length > pf.length) {
+        s = pf + '.' + s.slice(pf.length);
+        break;
+      }
+    }
+  }
+
+  return s;
+}
+
+// 从寄存器路径提取外设名（规范化后）
+function periphOfRegPath(path) {
+  if (!path) return '';
+  const n = normalizeRegPath(path);
+  return (n.split('.')[0] || '').toUpperCase();
+}
+
+// ========== 初始化 ==========
+function initApp() {
+  document.getElementById('periphCount').textContent = Object.keys(chipData.peripherals).length + ' 个外设';
+  renderPeriphTree();
+  renderAddressTable();
+  renderPeriphCards();
+  renderPinView();
+
+  const firstPeriph = Object.keys(chipData.peripherals)[0];
+  if (firstPeriph) {
+    selectPeripheral(firstPeriph);
+  }
+
+  initViewSwitch();
+}
+
+// ========== 视图切换 ==========
+function initViewSwitch() {
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentView = btn.dataset.view;
+
+      document.getElementById('viewPeripheral').style.display = currentView === 'peripheral' ? 'flex' : 'none';
+      document.getElementById('viewAddress').style.display = currentView === 'address' ? 'flex' : 'none';
+      document.getElementById('viewPin').style.display = currentView === 'pin' ? 'flex' : 'none';
+
+      if (currentView === 'peripheral') {
+        if (bitfieldChart) bitfieldChart.resize();
+      }
+    });
+  });
+}
+
+// ========== 视图1: 外设树视图 ==========
+
+function renderPeriphTree() {
+  const container = document.getElementById('peripheralTree');
+  const groups = {};
+  Object.values(chipData.peripherals).forEach(p => {
+    const g = p.group || 'Other';
+    if (!groups[g]) groups[g] = [];
+    groups[g].push(p);
+  });
+
+  let html = '';
+  Object.keys(groups).sort().forEach(groupName => {
+    html += `<div class="periph-group">
+      <div class="periph-group-title">${groupName}</div>`;
+    groups[groupName].forEach(p => {
+      html += `<div class="periph-item" data-name="${p.name}">
+        <div class="periph-icon"></div>
+        <span>${p.name}</span>
+      </div>`;
+    });
+    html += '</div>';
+  });
+  container.innerHTML = html;
+
+  container.querySelectorAll('.periph-item').forEach(item => {
+    item.addEventListener('click', () => selectPeripheral(item.dataset.name));
+  });
+}
+
+function selectPeripheral(name) {
+  currentPeriph = chipData.peripherals[name];
+  selectedPeriphName = name;
+  highlightedPeriphNames = getRelatedPeripherals(name);
+
+  document.querySelectorAll('.periph-item').forEach(i => {
+    i.classList.toggle('active', i.dataset.name === name);
+  });
+
+  renderRegList();
+  if (currentPeriph.registers.length > 0) {
+    selectRegister(currentPeriph.registers[0].name);
+  }
+
+  updatePeriphCardsHighlight();
+  highlightPinsByPeripheral();
+}
+
+function renderRegList() {
+  const container = document.getElementById('regList');
+  const count = currentPeriph.registers.length;
+  document.getElementById('regCount').textContent = count;
+
+  let html = '';
+  currentPeriph.registers.forEach(reg => {
+    const accessClass = getAccessClass(reg.access);
+    html += `<div class="reg-item" data-name="${reg.name}">
+      <div class="reg-name">${reg.name}</div>
+      <div class="reg-offset">0x${reg.offset.toString(16).toUpperCase().padStart(2, '0')} · <span class="${accessClass}">${reg.access}</span></div>
+    </div>`;
+  });
+  container.innerHTML = html;
+
+  container.querySelectorAll('.reg-item').forEach(item => {
+    item.addEventListener('click', () => selectRegister(item.dataset.name));
+  });
+}
+
+function selectRegister(name) {
+  currentReg = currentPeriph.registers.find(r => r.name === name);
+  document.querySelectorAll('.reg-item').forEach(i => {
+    i.classList.toggle('active', i.dataset.name === name);
+  });
+  currentRegValue = currentReg.reset_value || 0;
+  renderRegDetail();
+}
+
+function renderRegDetail() {
+  const reg = currentReg;
+  document.getElementById('regName').textContent = reg.name;
+  document.getElementById('regDesc').textContent = reg.description || '无描述';
+
+  const offsetStr = '0x' + reg.offset.toString(16).toUpperCase().padStart(2, '0');
+  const resetStr = '0x' + (reg.reset_value || 0).toString(16).toUpperCase().padStart(reg.width / 4, '0');
+  const accessClass = getAccessClass(reg.access);
+
+  document.getElementById('regMeta').innerHTML = `
+    <span class="meta-tag">偏移: ${offsetStr}</span>
+    <span class="meta-tag">位宽: ${reg.width} bit</span>
+    <span class="meta-tag ${accessClass}">${reg.access}</span>
+    <span class="meta-tag">复位值: ${resetStr}</span>
+  `;
+
+  renderBitfieldChart();
+  renderBitfieldList();
+  updateValueDisplay();
+}
+
+function getAccessClass(access) {
+  const a = (access || '').toLowerCase();
+  if (a === 'ro' || a === 'read-only' || a === 'r') return 'ro';
+  if (a === 'wo' || a === 'write-only' || a === 'w') return 'wo';
+  if (a === 'mixed') return 'mixed';
+  return 'rw';
+}
+
+function getAccessName(access) {
+  const a = (access || '').toLowerCase();
+  if (a === 'ro' || a === 'read-only' || a === 'r') return '只读';
+  if (a === 'wo' || a === 'write-only' || a === 'w') return '只写';
+  if (a === 'mixed') return '混合访问';
+  return '可读写';
+}
+
+function getAccessIcon(access) {
+  const a = (access || '').toLowerCase();
+  if (a === 'ro' || a === 'read-only' || a === 'r') return '👁️';
+  if (a === 'wo' || a === 'write-only' || a === 'w') return '✏️';
+  if (a === 'mixed') return '🔀';
+  return '✍️';
+}
+
+function accessDesc(access) {
+  const a = (access || '').toLowerCase();
+  if (a === 'ro' || a === 'read-only' || a === 'r') return '只读寄存器 - 只能读取，不能写入';
+  if (a === 'wo' || a === 'write-only' || a === 'w') return '只写寄存器 - 只能写入，读取返回0';
+  if (a === 'mixed') return '混合访问 - 部分位只读，部分位可写';
+  return '可读写寄存器 - 允许软件读取和修改';
+}
+
+function renderBitfieldChart() {
+  const chartDom = document.getElementById('bitfieldChart');
+  if (!bitfieldChart) {
+    bitfieldChart = echarts.init(chartDom);
+  } else {
+    bitfieldChart.dispose();
+    bitfieldChart = echarts.init(chartDom);
+  }
+
+  const reg = currentReg;
+  const width = reg.width;
+  const bitfields = reg.bitfields.slice().sort((a, b) => b.bits[0] - a.bits[0]);
+
+  const data = [];
+  let colorIdx = 0;
+  let nextBit = width - 1;
+
+  bitfields.forEach(bf => {
+    const start = bf.bits[0];
+    const end = bf.bits[1] || bf.bits[0];
+    const high = Math.max(start, end);
+    const low = Math.min(start, end);
+
+    if (nextBit > high) {
+      data.push({
+        name: '',
+        value: nextBit - high,
+        itemStyle: { color: '#252a40' },
+        isReserved: true,
+        startBit: high + 1,
+        endBit: nextBit
+      });
+    }
+
+    data.push({
+      name: bf.name,
+      value: high - low + 1,
+      itemStyle: { color: BF_COLORS[colorIdx % BF_COLORS.length] },
+      bitfield: bf,
+      startBit: low,
+      endBit: high
+    });
+    colorIdx++;
+    nextBit = low - 1;
+  });
+
+  if (nextBit >= 0) {
+    data.push({
+      name: '',
+      value: nextBit + 1,
+      itemStyle: { color: '#252a40' },
+      isReserved: true,
+      startBit: 0,
+      endBit: nextBit
+    });
+  }
+
+  const option = {
+    tooltip: {
+      trigger: 'item',
+      formatter: function(params) {
+        if (params.data.isReserved) {
+          return `保留位<br/>bit ${params.data.endBit} ~ ${params.data.startBit}`;
+        }
+        const bf = params.data.bitfield;
+        return `<b>${bf.name}</b><br/>
+          bit ${params.data.endBit} ~ ${params.data.startBit}<br/>
+          ${bf.description || ''}<br/>
+          访问: ${bf.access || reg.access}`;
+      }
+    },
+    grid: { left: 10, right: 10, top: 20, bottom: 20 },
+    xAxis: { type: 'value', max: width, show: false },
+    yAxis: { type: 'category', data: [''], show: false },
+    series: [{
+      type: 'bar',
+      stack: 'total',
+      data: data,
+      barWidth: 30,
+      label: {
+        show: true,
+        position: 'inside',
+        formatter: function(params) {
+          if (params.data.isReserved) return '';
+          if (params.value <= 2) return '';
+          return params.name;
+        },
+        color: '#fff',
+        fontSize: 10,
+        fontWeight: 500
+      },
+      itemStyle: { borderRadius: [0, 0, 0, 0] },
+      encode: { x: 0, y: 1 }
+    }],
+    graphic: Array.from({ length: width }, (_, i) => i).filter(i => i % 4 === 0 || i === width - 1 || i === 0).map(b => ({
+      type: 'text',
+      left: `${(1 - b / width) * 100}%`,
+      bottom: 5,
+      style: { text: b, fill: '#555', fontSize: 9, textAlign: 'center' }
+    }))
+  };
+
+  bitfieldChart.setOption(option);
+
+  bitfieldChart.on('click', function(params) {
+    if (!params.data.isReserved && params.data.bitfield) {
+      const bfName = params.data.bitfield.name;
+      const el = document.querySelector(`.bf-item[data-name="${bfName}"]`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.querySelectorAll('.bf-item').forEach(i => i.classList.remove('active'));
+        el.classList.add('active');
+      }
+    }
+  });
+
+  window.addEventListener('resize', () => {
+    if (bitfieldChart) bitfieldChart.resize();
+  });
+}
+
+function renderBitfieldList() {
+  const container = document.getElementById('bfList');
+  const reg = currentReg;
+  const sorted = reg.bitfields.slice().sort((a, b) => b.bits[0] - a.bits[0]);
+
+  let html = '';
+  sorted.forEach((bf, idx) => {
+    const start = bf.bits[0];
+    const end = bf.bits[1] || bf.bits[0];
+    const high = Math.max(start, end);
+    const low = Math.min(start, end);
+    const bitStr = low === high ? `bit ${low}` : `bit ${high}~${low}`;
+    const color = BF_COLORS[idx % BF_COLORS.length];
+
+    html += `<div class="bf-item" data-name="${bf.name}">
+      <div class="bf-info">
+        <span class="bf-name" style="color:${color}">${bf.name}</span>
+        <span class="bf-bits">${bitStr}</span>
+        <div class="bf-desc">${bf.description || ''} · ${bf.access || reg.access}</div>
+        <div class="bf-enum">`;
+
+    if (bf.enum_values) {
+      html += `<select data-bf="${bf.name}">
+        <option value="">-- 选择值 --</option>`;
+      Object.entries(bf.enum_values).forEach(([val, desc]) => {
+        html += `<option value="${val}">${val}: ${desc}</option>`;
+      });
+      html += `</select>`;
+    } else {
+      html += `<div style="font-size:11px;color:var(--text-faint);">暂无可选枚举值</div>`;
+    }
+
+    html += `</div></div>
+      <div style="width:10px;height:10px;border-radius:50%;background:${color};flex-shrink:0;margin-top:4px;"></div>
+    </div>`;
+  });
+  container.innerHTML = html;
+
+  container.querySelectorAll('.bf-item').forEach(item => {
+    item.addEventListener('click', (e) => {
+      if (e.target.tagName === 'SELECT') return;
+      item.classList.toggle('active');
+    });
+  });
+
+  container.querySelectorAll('select').forEach(sel => {
+    sel.addEventListener('change', (e) => {
+      e.stopPropagation();
+      const bfName = sel.dataset.bf;
+      const val = parseInt(sel.value);
+      if (isNaN(val)) return;
+      setBitfieldValue(bfName, val);
+    });
+  });
+}
+
+function setBitfieldValue(bfName, value) {
+  const bf = currentReg.bitfields.find(b => b.name === bfName);
+  if (!bf) return;
+  const start = bf.bits[0];
+  const end = bf.bits[1] || bf.bits[0];
+  const low = Math.min(start, end);
+  const high = Math.max(start, end);
+  const mask = ((1 << (high - low + 1)) - 1) << low;
+  currentRegValue = (currentRegValue & ~mask) | ((value << low) & mask);
+  updateValueDisplay();
+}
+
+function updateValueDisplay() {
+  const reg = currentReg;
+  document.getElementById('valueHex').textContent =
+    '0x' + currentRegValue.toString(16).toUpperCase().padStart(reg.width / 4, '0');
+  document.getElementById('valueBin').textContent =
+    currentRegValue.toString(2).padStart(reg.width, '0');
+}
+
+// ========== 视图2: 地址空间视图 ==========
+
+// 地址表排序模式: 'address' | 'peripheral'
+let addressSortMode = 'address';
+
+function renderAddressTable() {
+  const container = document.getElementById('addressScroll');
+  let rows = [];
+
+  // 全局收集所有寄存器
+  Object.values(chipData.peripherals).forEach(p => {
+    const baseAddr = p.base_address || 0;
+    const group = p.group || 'Other';
+    const gColor = getGroupColor(group);
+    p.registers.forEach(r => {
+      rows.push({
+        address: baseAddr + r.offset,
+        peripheral: p.name,
+        periphBase: baseAddr,
+        group: group,
+        groupColor: gColor,
+        register: r,
+        accessClass: getAccessClass(r.access),
+      });
+    });
+  });
+
+  // 排序：按外设 或 按地址
+  if (addressSortMode === 'peripheral') {
+    rows.sort((a, b) => {
+      if (a.periphBase !== b.periphBase) return a.periphBase - b.periphBase;
+      if (a.peripheral !== b.peripheral) return a.peripheral.localeCompare(b.peripheral);
+      return a.address - b.address;
+    });
+  } else {
+    rows.sort((a, b) => a.address - b.address);
+  }
+
+  let html = '';
+  let lastGroup = null;
+  let lastPeriph = null;
+
+  rows.forEach((row, idx) => {
+    const gColor = row.groupColor;
+    const fullAddrStr = '0x' + row.address.toString(16).toUpperCase().padStart(8, '0');
+    const localAddrStr = '0x' + row.register.offset.toString(16).toUpperCase().padStart(4, '0');
+    const reg = row.register;
+    const regName = reg.name;
+    const offsetStr = '0x' + reg.offset.toString(16).toUpperCase().padStart(2, '0');
+    const resetStr = reg.reset_value != null
+      ? '0x' + reg.reset_value.toString(16).toUpperCase().padStart((reg.width || 32) / 4, '0')
+      : '—';
+
+    // 按外设排序：先按分组，再按外设展示分隔
+    if (addressSortMode === 'peripheral') {
+      if (row.group !== lastGroup) {
+        html += `<div class="addr-group-tag">
+          <div class="addr-group-tag-line" style="background:${gColor.primary};"></div>
+          <span class="addr-group-tag-name" style="color:${gColor.primary};">${row.group}</span>
+          <div class="addr-group-tag-line" style="background:${gColor.primary};"></div>
+        </div>`;
+        lastGroup = row.group;
+        lastPeriph = null;
+      }
+      if (row.peripheral !== lastPeriph) {
+        html += `<div class="addr-periph-tag">
+          <span class="addr-periph-tag-name" style="color:${gColor.primary};">${row.peripheral}</span>
+        </div>`;
+        lastPeriph = row.peripheral;
+      }
+    } else {
+      // 按地址排序：分组变化时插入轻量分隔
+      if (row.group !== lastGroup) {
+        html += `<div class="addr-group-tag">
+          <div class="addr-group-tag-line" style="background:${gColor.primary};"></div>
+          <span class="addr-group-tag-name" style="color:${gColor.primary};">${row.group}</span>
+          <div class="addr-group-tag-line" style="background:${gColor.primary};"></div>
+        </div>`;
+        lastGroup = row.group;
+      }
+    }
+
+    html += `<div class="addr-card" data-group="${row.group}" data-periph="${row.peripheral}" data-reg="${regName}" data-addr="${row.address}"
+      style="--card-accent:${gColor.primary};border-left-color:${gColor.primary};">
+      <div class="addr-card-top">
+        <span class="addr-addr" title="物理地址 ${fullAddrStr}">${fullAddrStr}</span>
+        <span class="addr-periph" style="--periph-bg:${gColor.light};--periph-color:${gColor.primary};">${row.peripheral}</span>
+        <span class="addr-reg">${regName}</span>
+        <span class="addr-access ${row.accessClass}" title="${accessDesc(reg.access)}">${reg.access}</span>
+        <span class="addr-expand-hint">点击展开详情</span>
+        <span class="addr-expand-icon">▼</span>
+      </div>
+      ${renderBitmapStrip(reg, idx)}
+      <div class="addr-detail">
+        <div class="addr-detail-inner">
+          <div class="addr-desc"><strong>${regName}</strong> · ${row.peripheral}寄存器${getAccessName(reg.access)}</div>
+          <div class="addr-reg-desc">${reg.description || '该寄存器暂无详细描述，请参考数据手册相关章节。'}</div>
+          <div class="addr-meta-row">
+            <div class="addr-meta-item">📍 地址 <span>${fullAddrStr}</span></div>
+            <div class="addr-meta-item">📐 偏移 <span>${offsetStr}</span></div>
+            <div class="addr-meta-item">📏 位宽 <span>${reg.width || 32} bit</span></div>
+            <div class="addr-meta-item">🔄 复位值 <span>${resetStr}</span></div>
+            <div class="addr-meta-item">${getAccessIcon(reg.access)} 访问 <span>${getAccessName(reg.access)}</span></div>
+          </div>
+          ${renderAddrBitfieldList(reg, idx)}
+        </div>
+      </div>
+    </div>`;
+  });
+
+  container.innerHTML = html;
+
+  container.querySelectorAll('.addr-card').forEach(card => {
+    card.addEventListener('click', (e) => {
+      if (e.target.classList.contains('bitmap-cell')) return;
+      const wasExpanded = card.classList.contains('expanded');
+      container.querySelectorAll('.addr-card.expanded').forEach(c => c.classList.remove('expanded'));
+      if (!wasExpanded) {
+        card.classList.add('expanded');
+      }
+    });
+
+    card.addEventListener('dblclick', () => {
+      const periphName = card.dataset.periph;
+      const regName = card.dataset.reg;
+      selectPeripheral(periphName);
+      if (currentPeriph) {
+        const reg = currentPeriph.registers.find(r => r.name === regName);
+        if (reg) selectRegister(regName);
+      }
+      currentView = 'peripheral';
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      document.querySelector('.nav-btn[data-view="peripheral"]').classList.add('active');
+      document.getElementById('viewPeripheral').style.display = 'flex';
+      document.getElementById('viewAddress').style.display = 'none';
+    });
+  });
+
+  // 重渲染后应用过滤
+  applyAddressFilter();
+
+  // 渲染地址条
+  renderAddressMap();
+}
+
+function renderAddressMap() {
+  const track = document.getElementById('addressMapTrack');
+  const scrollIndicator = document.getElementById('addressMapIndicator');
+  if (!track) return;
+
+  let rows = [];
+  const GENERIC_PERIPH_INSTANCES = {
+    'GPIO': ['GPIOA', 'GPIOB', 'GPIOC', 'GPIOD', 'GPIOE'],
+    'USART': ['USART1', 'USART2', 'USART3'],
+    'SPI': ['SPI1', 'SPI2', 'SPI3'],
+    'I2C': ['I2C1', 'I2C2'],
+    'ADC': ['ADC1', 'ADC2', 'ADC3'],
+    'DMA': ['DMA1', 'DMA2'],
+    'CAN': ['CAN1'],
+  };
+
+  const family = (chipData.chip && chipData.chip.family) || '';
+  const chipName = (chipData.chip && chipData.chip.name) || '';
+  let baseMap = null;
+  if (family && KNOWN_BASE_ADDR_MAPS[family]) baseMap = KNOWN_BASE_ADDR_MAPS[family];
+  else {
+    for (const key of Object.keys(KNOWN_BASE_ADDR_MAPS)) {
+      if (chipName.startsWith(key) || family.startsWith(key)) {
+        baseMap = KNOWN_BASE_ADDR_MAPS[key];
+        break;
+      }
+    }
+  }
+
+  Object.values(chipData.peripherals).forEach(p => {
+    const instances = GENERIC_PERIPH_INSTANCES[p.name] || [p.name];
+    instances.forEach(instanceName => {
+      let baseAddr = 0;
+      if (GENERIC_PERIPH_INSTANCES[p.name]) {
+        baseAddr = (baseMap && baseMap[instanceName]) || 0;
+      } else {
+        baseAddr = p.base_address || (baseMap && baseMap[instanceName]) || 0;
+      }
+      if (baseAddr === 0) return;
+      const group = p.group || 'Other';
+      const gColor = getGroupColor(group);
+      p.registers.forEach(r => {
+        rows.push({
+          address: baseAddr + r.offset,
+          size: (r.width || 32) / 8,
+          peripheral: instanceName,
+          regName: r.name,
+          color: gColor.primary,
+          group: group
+        });
+      });
+    });
+  });
+
+  rows.sort((a, b) => a.address - b.address);
+  if (rows.length === 0) {
+    track.innerHTML = '';
+    if (scrollIndicator) scrollIndicator.style.display = 'none';
+    return;
+  }
+
+  const minAddr = rows[0].address;
+  const maxAddr = rows[rows.length - 1].address + rows[rows.length - 1].size;
+  const totalRange = maxAddr - minAddr;
+
+  const TARGET_WIDTH = 1600;
+  const COMPRESS_THRESHOLD = 4096;
+  const COMPRESS_PX = 30; // 压缩后间隙固定像素宽度
+
+  // 第一步：用初始比例估算scale，确定每个gap压缩后对应的地址范围
+  const initScale = TARGET_WIDTH / totalRange;
+  const gaps = [];
+  let gapSavings = 0;
+  for (let i = 0; i < rows.length - 1; i++) {
+    const gapStart = rows[i].address + rows[i].size;
+    const gapEnd = rows[i + 1].address;
+    const gapSize = gapEnd - gapStart;
+    if (gapSize > COMPRESS_THRESHOLD) {
+      const compressedSize = COMPRESS_PX / initScale;
+      const saved = gapSize - compressedSize;
+      gaps.push({ start: gapStart, end: gapEnd, saved, compressedSize });
+      gapSavings += saved;
+    }
+  }
+
+  // 第二步：基于压缩后的范围计算真实scale
+  const compressedRange = totalRange - gapSavings;
+  const mapWidth = TARGET_WIDTH;
+  const scale = mapWidth / compressedRange;
+
+  function addrToX(addr) {
+    let x = (addr - minAddr) * scale;
+    for (const gap of gaps) {
+      if (addr > gap.end) {
+        x -= gap.saved * scale;
+      } else if (addr > gap.start) {
+        const overhang = addr - gap.start;
+        const compressedPortion = overhang / (gap.end - gap.start) * gap.compressedSize;
+        x -= (overhang - compressedPortion) * scale;
+      }
+    }
+    return x;
+  }
+
+  let html = '';
+
+  const regionInfo = getAddressRegionInfo(minAddr, maxAddr);
+  regionInfo.forEach(region => {
+    const regStart = Math.max(region.start, minAddr);
+    const regEnd = Math.min(region.end, maxAddr);
+    if (regEnd <= regStart) return;
+    const left = addrToX(regStart);
+    const width = addrToX(regEnd) - left;
+    if (width > 4) {
+      html += `<div class="address-map-region" style="left:${left}px;width:${width}px;background:${region.color}40;"
+        title="${region.name}\n${region.desc}\n0x${regStart.toString(16).toUpperCase().padStart(8, '0')} - 0x${regEnd.toString(16).toUpperCase().padStart(8, '0')}">
+        <div class="address-map-region-label">${region.name}</div>
+      </div>`;
+    }
+  });
+
+  gaps.forEach(gap => {
+    const left = addrToX(gap.start);
+    const width = addrToX(gap.end) - left;
+    if (width > 6) {
+      const origSize = gap.end - gap.start;
+      html += `<div class="address-map-gap-compressed" style="left:${left}px;width:${width}px;"
+        title="压缩区域 (原始 ${origSize} 字节，约 ${(origSize/1024).toFixed(1)} KB)\n点击查看详情">
+        <span class="gap-ellipsis">···</span>
+      </div>`;
+    }
+  });
+
+  rows.forEach(row => {
+    const left = addrToX(row.address);
+    const segWidth = Math.max(row.size * scale, 1.5);
+    const isSelected = row.peripheral === selectedPeriphName &&
+                      (currentReg && currentReg.name === row.regName);
+    const isHighlighted = row.peripheral === selectedPeriphName ||
+                         highlightedPeriphNames.includes(row.peripheral);
+    const segClass = isSelected ? 'selected' : (isHighlighted ? 'highlighted' : '');
+
+    html += `<div class="address-map-segment ${segClass}"
+      style="width:${segWidth}px;background:${row.color};left:${left}px;"
+      data-addr="${row.address}">
+      <div class="address-map-tooltip">
+        ${row.peripheral} - ${row.regName}<br>
+        <span style="color:var(--text-faint);">0x${row.address.toString(16).toUpperCase().padStart(8, '0')}</span>
+      </div>
+    </div>`;
+  });
+
+  const labelCount = 6;
+  const rawStep = totalRange / labelCount;
+  const labelStep = Math.pow(2, Math.ceil(Math.log2(rawStep)));
+  const startLabel = Math.floor(minAddr / labelStep) * labelStep;
+  for (let addr = startLabel; addr <= maxAddr; addr += labelStep) {
+    const left = addrToX(addr);
+    let label;
+    if (addr >= 0x100000) {
+      label = '0x' + (addr >> 12).toString(16).toUpperCase() + 'K';
+    } else {
+      label = '0x' + addr.toString(16).toUpperCase();
+    }
+    html += `<div class="address-map-label" style="left:${left}px;">${label}</div>`;
+  }
+
+  track.innerHTML = html;
+  track.style.width = mapWidth + 'px';
+
+  if (scrollIndicator) {
+    scrollIndicator.style.display = 'block';
+    scrollIndicator.style.width = Math.min(120, mapWidth * 0.15) + 'px';
+  }
+
+  const scrollContainer = document.getElementById('addressScroll');
+  scrollContainer.removeEventListener('scroll', updateAddressMapIndicator);
+  scrollContainer.addEventListener('scroll', updateAddressMapIndicator);
+
+  track.querySelectorAll('.address-map-segment').forEach(seg => {
+    seg.addEventListener('click', () => {
+      const addr = parseInt(seg.dataset.addr);
+      const card = document.querySelector(`.addr-card[data-addr="${addr}"]`);
+      if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card.classList.add('highlight');
+        setTimeout(() => card.classList.remove('highlight'), 1000);
+      }
+    });
+  });
+
+  updateAddressMapIndicator();
+}
+
+function getAddressRegionInfo(minAddr, maxAddr) {
+  const regions = [
+    { name: 'Flash', start: 0x08000000, end: 0x08200000, color: '#f59e0b', desc: '程序存储器 (Flash)' },
+    { name: 'SRAM', start: 0x20000000, end: 0x20050000, color: '#43e97b', desc: '静态随机存取存储器' },
+    { name: 'Periph', start: 0x40000000, end: 0x50000000, color: '#667eea', desc: '外设寄存器区域' },
+    { name: 'Cortex-M', start: 0xE0000000, end: 0xE0100000, color: '#f093fb', desc: 'Cortex-M 系统外设' },
+  ];
+
+  const result = [];
+  regions.forEach(r => {
+    if (minAddr <= r.end && maxAddr >= r.start) {
+      result.push(r);
+    }
+  });
+  return result;
+}
+
+function updateAddressMapIndicator() {
+  const scrollContainer = document.getElementById('addressScroll');
+  const track = document.getElementById('addressMapTrack');
+  const indicator = document.getElementById('addressMapIndicator');
+  if (!scrollContainer || !track || !indicator) return;
+
+  const totalHeight = scrollContainer.scrollHeight - scrollContainer.clientHeight;
+  const scrollPercent = totalHeight > 0 ? scrollContainer.scrollTop / totalHeight : 0;
+  
+  const trackWidth = parseInt(track.style.width) || track.offsetWidth;
+  const indicatorWidth = indicator.offsetWidth || 100;
+  const maxLeft = trackWidth - indicatorWidth;
+  const left = scrollPercent * maxLeft;
+  
+  indicator.style.left = left + 'px';
+}
+
+function renderAddrBitfieldList(reg, seedIdx) {
+  const bitfields = reg.bitfields || [];
+  if (bitfields.length === 0) {
+    return '<div class="addr-bf-title">位域</div><div style="font-size:11px;color:var(--text-faint);">无位域信息</div>';
+  }
+
+  const sorted = bitfields.slice().sort((a, b) => {
+    const aHi = Math.max(a.bits[0], a.bits[1] || a.bits[0]);
+    const bHi = Math.max(b.bits[0], b.bits[1] || b.bits[0]);
+    return bHi - aHi;
+  });
+
+  let colorIdx = seedIdx * 3;
+  let bfIdx = 0;
+  let html = '<div class="addr-bf-title">🔍 位域详情 (' + sorted.length + ')</div>';
+  sorted.forEach(bf => {
+    const lo = Math.min(bf.bits[0], bf.bits[1] || bf.bits[0]);
+    const hi = Math.max(bf.bits[0], bf.bits[1] || bf.bits[0]);
+    const bitLabel = lo === hi ? `bit ${lo}` : `bit ${hi}~${lo}`;
+    const color = BF_COLORS[colorIdx % BF_COLORS.length];
+    colorIdx++;
+    const access = bf.access || reg.access || '';
+    const desc = bf.description || '该位域暂无详细描述';
+    const accessClass = getAccessClass(access);
+    const accessName = getAccessName(access);
+    const accessIcon = getAccessIcon(access);
+    html += `<div class="addr-bf-row" style="animation-delay:${bfIdx * 40}ms;">
+      <div class="addr-bf-dot" style="background:${color};"></div>
+      <div class="addr-bf-name">${bf.name}</div>
+      <div class="addr-bf-bits">${bitLabel}</div>
+      <div class="addr-bf-access ${accessClass}" title="${accessName}">${accessIcon} ${accessName}</div>
+      <div class="addr-bf-desc">${desc}</div>
+    </div>`;
+    bfIdx++;
+  });
+  return html;
+}
+
+function renderBitmapStrip(reg, seedIdx) {
+  const width = reg.width || 32;
+  const bitfields = reg.bitfields || [];
+  if (bitfields.length === 0) {
+    return '<div style="font-size:10px;color:var(--text-dimmer);padding:2px 0;">无位域信息</div>';
+  }
+
+  const sorted = bitfields.slice().sort((a, b) => {
+    const aHi = Math.max(a.bits[0], a.bits[1] || a.bits[0]);
+    const bHi = Math.max(b.bits[0], b.bits[1] || b.bits[0]);
+    return bHi - aHi;
+  });
+
+  const segments = [];
+  let nextBit = width - 1;
+  let colorIdx = seedIdx * 3;
+
+  sorted.forEach(bf => {
+    const lo = Math.min(bf.bits[0], bf.bits[1] || bf.bits[0]);
+    const hi = Math.max(bf.bits[0], bf.bits[1] || bf.bits[0]);
+
+    if (nextBit > hi) {
+      segments.push({ type: 'reserved', bits: nextBit - hi, start: hi + 1, end: nextBit });
+    }
+
+    const color = BF_COLORS[colorIdx % BF_COLORS.length];
+    colorIdx++;
+    segments.push({
+      type: 'field',
+      bits: hi - lo + 1,
+      start: lo,
+      end: hi,
+      name: bf.name,
+      color: color,
+      desc: bf.description || '',
+      access: bf.access || reg.access
+    });
+    nextBit = lo - 1;
+  });
+
+  if (nextBit >= 0) {
+    segments.push({ type: 'reserved', bits: nextBit + 1, start: 0, end: nextBit });
+  }
+
+  let html = '<div class="bitmap-row">';
+  let segIdx = 0;
+  segments.forEach(seg => {
+    const flex = seg.bits / width * 100;
+    if (seg.type === 'reserved') {
+      html += `<div class="bitmap-cell reserved" style="flex:${flex};animation-delay:${segIdx * 30}ms;" title="保留位 ${seg.end}~${seg.start}"></div>`;
+    } else {
+      const bitRange = seg.start === seg.end ? `bit${seg.start}` : `bit${seg.end}~${seg.start}`;
+      const showLabel = seg.bits >= 4 ? `${seg.name} (${seg.end}-${seg.start})` :
+                        (seg.bits >= 2 ? seg.name : '');
+      html += `<div class="bitmap-cell bf-cell" style="flex:${flex};background:${seg.color};animation-delay:${segIdx * 30}ms;"
+        title="${seg.name} ${bitRange}\n${seg.desc} [${seg.access}]">
+        <span class="bf-cell-label">${showLabel}</span>
+        <span class="bf-cell-bitrange">${seg.end}-${seg.start}</span>
+      </div>`;
+    }
+    segIdx++;
+  });
+  html += '</div>';
+
+  html += '<div class="bitmap-labels"><span>' + (width - 1) + '</span><span>0</span></div>';
+
+  return html;
+}
+
+function renderPeriphCards() {
+  const container = document.getElementById('periphCards');
+  const groups = {};
+  Object.values(chipData.peripherals).forEach(p => {
+    const g = p.group || 'Other';
+    if (!groups[g]) groups[g] = [];
+    groups[g].push(p);
+  });
+
+  let html = '';
+  Object.keys(groups).sort().forEach(groupName => {
+    html += `<div style="padding:8px 0;">
+      <div style="font-size:11px;color:var(--text-faint);padding:4px 8px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">${groupName}</div>`;
+    groups[groupName].forEach(p => {
+      let baseAddrStr, baseClass;
+      if (p.base_address != null) {
+        baseAddrStr = '0x' + p.base_address.toString(16).toUpperCase().padStart(8, '0');
+        baseClass = '';
+      } else {
+        baseAddrStr = '无地址';
+        baseClass = 'unknown';
+      }
+      html += `<div class="periph-card" data-name="${p.name}">
+        <div class="periph-card-header">
+          <span class="periph-card-name">${p.name}</span>
+          <span class="periph-card-base ${baseClass}">${baseAddrStr}</span>
+        </div>
+        <div class="periph-card-desc">${p.description || '无描述'}</div>
+        <div class="periph-card-stats">
+          <span><div class="icon"></div>${p.registers.length} 寄存器</span>
+          <span><div class="icon" style="background:var(--color-danger);"></div>${getDependencyCount(p.name)} 关联</span>
+        </div>
+      </div>`;
+    });
+    html += '</div>';
+  });
+  container.innerHTML = html;
+
+  container.querySelectorAll('.periph-card').forEach(card => {
+    card.addEventListener('click', () => selectPeriphCard(card.dataset.name));
+  });
+}
+
+function getDependencyCount(periphName) {
+  if (!chipData.config_relations) return 0;
+  const deps = chipData.config_relations.peripheral_dependencies || [];
+  const periphNames = Object.keys(chipData.peripherals);
+  let count = 0;
+  deps.forEach(d => {
+    const fp = d.from_peripheral || '';
+    const tp = d.to_peripheral || '';
+    if (periphMatch(fp, periphName, periphNames) || periphMatch(tp, periphName, periphNames)) {
+      count++;
+    }
+  });
+  return count;
+}
+
+// 统一外设名匹配（含通配符）
+function periphMatch(target, periphName, periphNames) {
+  if (!target || !periphName) return false;
+  const t = target.toUpperCase();
+  const p = periphName.toUpperCase();
+  if (t === p) return true;
+  // 通配: GPIO 匹配 GPIOA/GPIOB/GPIOx
+  // target 是 GPIO，periph 是 GPIOA
+  if (t.length > p.length && t.startsWith(p)) return true;
+  // periph 是 GPIO，target 是 GPIOA
+  if (p.length > t.length && p.startsWith(t)) return true;
+  // 同族匹配 GPIO↔GPIOx
+  if (t.replace(/X+$/, '') === p.replace(/X+$/, '') && t.replace(/X+$/, '').length > 0) return true;
+  return false;
+}
+
+function selectPeriphCard(name) {
+  // 再次点击同一个 → 取消选中
+  if (selectedPeriphName === name) {
+    selectedPeriphName = null;
+    highlightedPeriphNames = [];
+    highlightedRegisters = [];
+
+    document.querySelectorAll('.periph-card').forEach(c => {
+      c.classList.remove('selected', 'highlighted');
+    });
+
+    highlightAddressTable();
+    renderRelations(null);
+    applyAddressFilter();
+    highlightPinsByPeripheral();
+    return;
+  }
+
+  selectedPeriphName = name;
+  highlightedPeriphNames = getRelatedPeripherals(name);
+  highlightedRegisters = getRelatedRegisters(name);
+
+  document.querySelectorAll('.periph-card').forEach(c => {
+    c.classList.remove('selected', 'highlighted');
+    if (c.dataset.name === name) {
+      c.classList.add('selected');
+    } else if (highlightedPeriphNames.includes(c.dataset.name)) {
+      c.classList.add('highlighted');
+    }
+  });
+
+  highlightAddressTable();
+  renderRelations(name);
+  applyAddressFilter();
+  highlightPinsByPeripheral();
+}
+
+function getRelatedPeripherals(periphName) {
+  if (!chipData.config_relations) return [];
+  const deps = chipData.config_relations.peripheral_dependencies || [];
+  const related = new Set();
+  const periphNames = Object.keys(chipData.peripherals);
+
+  deps.forEach(d => {
+    const from = d.from_peripheral || '';
+    const to = d.to_peripheral || '';
+    if (periphMatch(from, periphName, periphNames)) {
+      periphNames.forEach(pn => {
+        if (periphMatch(to, pn, periphNames)) related.add(pn);
+      });
+    }
+    if (periphMatch(to, periphName, periphNames)) {
+      periphNames.forEach(pn => {
+        if (periphMatch(from, pn, periphNames)) related.add(pn);
+      });
+    }
+  });
+  // 移除自身
+  related.delete(periphName);
+  return Array.from(related);
+}
+
+function getRelatedRegisters(periphName) {
+  if (!chipData.config_relations) return [];
+  const interactions = chipData.config_relations.register_interactions || [];
+  const periphNames = Object.keys(chipData.peripherals);
+  const related = new Set();
+
+  interactions.forEach(i => {
+    const tp = periphOfRegPath(i.trigger_register);
+    const ap = periphOfRegPath(i.affected_register);
+    if (periphMatch(tp, periphName, periphNames)) {
+      related.add(normalizeRegPath(i.affected_register));
+    }
+    if (periphMatch(ap, periphName, periphNames)) {
+      related.add(normalizeRegPath(i.trigger_register));
+    }
+  });
+  return Array.from(related);
+}
+
+function highlightAddressTable() {
+  const cards = document.querySelectorAll('.addr-card');
+  const hasSelection = selectedPeriphName !== null;
+  const periphNames = Object.keys(chipData.peripherals);
+
+  cards.forEach(card => {
+    card.classList.remove('highlight', 'reg-highlight', 'dim');
+    const periph = card.dataset.periph;
+    const reg = card.dataset.reg;
+
+    if (!hasSelection) return;
+
+    const isSelf = periph === selectedPeriphName;
+    const isPeriphMatch = isSelf || highlightedPeriphNames.includes(periph);
+    let isRegMatch = false;
+
+    if (highlightedRegisters && highlightedRegisters.length > 0) {
+      isRegMatch = highlightedRegisters.some(fullReg => {
+        const parts = normalizeRegPath(fullReg).split('.');
+        const regPeriph = parts[0];
+        const regName = parts[1];
+        if (regName !== reg) return false;
+        if (periphMatch(regPeriph, periph, periphNames)) return true;
+        if (periphMatch(regPeriph, selectedPeriphName, periphNames) && isSelf) return true;
+        return false;
+      });
+    }
+
+    if (isPeriphMatch) card.classList.add('highlight');
+    if (isRegMatch) card.classList.add('reg-highlight');
+    if (!isPeriphMatch && !isRegMatch) card.classList.add('dim');
+  });
+}
+
+function renderRelations(periphName) {
+  const container = document.getElementById('relationsList');
+  const relationsPanel = document.getElementById('relationsPanel');
+
+  if (!chipData.config_relations) {
+    relationsPanel.classList.remove('active');
+    return;
+  }
+
+  const periphNames = Object.keys(chipData.peripherals);
+  const deps = chipData.config_relations.peripheral_dependencies || [];
+  const relatedDeps = deps.filter(d =>
+    periphMatch(d.from_peripheral, periphName, periphNames) ||
+    periphMatch(d.to_peripheral, periphName, periphNames)
+  );
+
+  const interactions = chipData.config_relations.register_interactions || [];
+  const relatedInteractions = interactions.filter(i => {
+    const tp = periphOfRegPath(i.trigger_register);
+    const ap = periphOfRegPath(i.affected_register);
+    return periphMatch(tp, periphName, periphNames) || periphMatch(ap, periphName, periphNames);
+  });
+
+  if (relatedDeps.length === 0 && relatedInteractions.length === 0) {
+    relationsPanel.classList.remove('active');
+    return;
+  }
+
+  relationsPanel.classList.add('active');
+
+  let html = '';
+
+  if (relatedDeps.length > 0) {
+    html += '<div style="font-size:11px;color:var(--text-faint);margin-bottom:4px;">外设依赖</div>';
+    relatedDeps.forEach(d => {
+      const isSource = periphMatch(d.from_peripheral, periphName, periphNames);
+      const target = isSource ? d.to_peripheral : d.from_peripheral;
+      const arrow = isSource ? '→' : '←';
+      html += `<div class="relation-item">
+        <span class="relation-arrow">${arrow}</span>
+        <span class="relation-target">${target}</span>
+        <span class="relation-type">${d.type}</span>
+      </div>`;
+    });
+  }
+
+  if (relatedInteractions.length > 0) {
+    html += '<div style="font-size:11px;color:var(--text-faint);margin:8px 0 4px;">寄存器联动</div>';
+    relatedInteractions.forEach(i => {
+      const tp = periphOfRegPath(i.trigger_register);
+      const isTrigger = periphMatch(tp, periphName, periphNames);
+      const arrow = isTrigger ? '→' : '←';
+      const target = isTrigger ? i.affected_register : i.trigger_register;
+      const action = i.trigger_action || '';
+      html += `<div class="relation-item" style="flex-direction:column;align-items:flex-start;gap:2px;">
+        <div style="display:flex;align-items:center;gap:8px;width:100%;">
+          <span class="relation-arrow">${arrow}</span>
+          <span class="relation-target" style="font-family:Consolas,monospace;font-size:11px;">${target}</span>
+          <span class="relation-type">${action}</span>
+        </div>
+        <div style="font-size:11px;color:var(--text-muted);padding-left:22px;">${i.effect || ''}</div>
+      </div>`;
+    });
+  }
+
+  container.innerHTML = html;
+}
+
+function updatePeriphCardsHighlight() {
+  if (currentView !== 'address') return;
+  selectPeriphCard(selectedPeriphName || currentPeriph?.name);
+}
+
+// ========== 地址表过滤 ==========
+function applyAddressFilter() {
+  const activeBtn = document.querySelector('.filter-btn.active');
+  const filter = activeBtn ? activeBtn.dataset.filter : 'all';
+
+  const cards = document.querySelectorAll('.addr-card');
+  cards.forEach(card => {
+    const periph = card.dataset.periph;
+    let show = true;
+    if (filter === 'highlighted') {
+      const isPeriphHighlight = periph === selectedPeriphName || highlightedPeriphNames.includes(periph);
+      const isRegHighlight = card.classList.contains('reg-highlight');
+      show = isPeriphHighlight || isRegHighlight;
+    }
+    if (filter === 'selected' && periph !== selectedPeriphName) {
+      show = false;
+    }
+    card.style.display = show ? '' : 'none';
+  });
+}
+
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    applyAddressFilter();
+  });
+});
+
+document.querySelectorAll('.sort-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.sort-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    addressSortMode = btn.dataset.sort;
+
+    // 清除高亮状态，避免排序后旧高亮残留
+    selectedPeriphName = null;
+    highlightedPeriphNames = [];
+    highlightedRegisters = [];
+    currentReg = null;
+    currentRegValue = 0;
+
+    // 重置过滤器为"全部"
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    document.querySelector('.filter-btn[data-filter="all"]').classList.add('active');
+
+    // 清除外设树选中
+    document.querySelectorAll('.periph-item').forEach(i => i.classList.remove('active'));
+
+    renderAddressTable();
+    renderPeriphCards();
+    if (currentView === 'address') {
+      renderRelations();
+    }
+  });
+});
+
+// ========== 视图3: 引脚视图 ==========
+
+function renderPinView() {
+  const titleEl = document.getElementById('pinSvgTitle');
+  const wrapEl = document.getElementById('pinSvgWrap');
+  const legendEl = document.getElementById('pinLegend');
+
+  if (!pinData || !pinData.pins || pinData.pins.length === 0) {
+    titleEl.textContent = '无引脚数据';
+    wrapEl.innerHTML = '<div class="pin-detail-empty">当前芯片没有引脚数据<br>请加载包含 package 信息的芯片配置</div>';
+    legendEl.innerHTML = '';
+    return;
+  }
+
+  const chipName = (chipData.chip && chipData.chip.name) || '芯片';
+  titleEl.textContent = chipName + ' — ' + pinData.package_type + ' (' + pinData.pin_count + ' 引脚)';
+
+  // 渲染图例
+  const usedTypes = new Set(pinData.pins.map(p => p.type));
+  let legendHtml = '';
+  Object.keys(PIN_TYPE_LABELS).forEach(t => {
+    if (usedTypes.has(t)) {
+      legendHtml += `<div class="pin-legend-item">
+        <div class="pin-legend-dot" style="background:${PIN_TYPE_COLORS[t]};"></div>
+        ${PIN_TYPE_LABELS[t]}
+      </div>`;
+    }
+  });
+  legendEl.innerHTML = legendHtml;
+
+  // 渲染 SVG
+  wrapEl.innerHTML = renderPinSVG(pinData);
+
+  // 绑定点击事件
+  wrapEl.querySelectorAll('.pin-svg-pin').forEach(el => {
+    el.addEventListener('click', () => selectPin(parseInt(el.dataset.num)));
+  });
+}
+
+function renderPinSVG(pkg) {
+  const pins = pkg.pins;
+  const pinCount = pkg.pin_count;
+  const pinsPerSide = pinCount / 4;
+
+  // SVG 尺寸
+  const bodyX = 120, bodyY = 120, bodyW = 280, bodyH = 280;
+  const spacing = bodyW / pinsPerSide;
+  const pinLen = 18;   // 引脚伸出长度
+  const pinThick = 13;  // 引脚厚度
+  const svgSize = 520;
+
+  let svg = `<svg width="${svgSize}" height="${svgSize}" viewBox="0 0 ${svgSize} ${svgSize}" xmlns="http://www.w3.org/2000/svg">`;
+
+  // 定义渐变
+  svg += `<defs>
+    <linearGradient id="chipBodyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:var(--bg-elevated);stop-opacity:1"/>
+      <stop offset="100%" style="stop-color:var(--bg-tertiary);stop-opacity:1"/>
+    </linearGradient>
+  </defs>`;
+
+  // 绘制引脚
+  pins.forEach(pin => {
+    const num = pin.number;
+    const color = PIN_TYPE_COLORS[pin.type] || '#667eea';
+    let x, y, w, h, lx, ly, la, nx, ny, na;
+    const idx = num - 1;  // 0-based
+
+    if (num <= pinsPerSide) {
+      // 左侧 (1..N/4), 上到下
+      const cy = bodyY + spacing * (idx + 0.5);
+      x = bodyX - pinLen; y = cy - pinThick / 2; w = pinLen; h = pinThick;
+      lx = bodyX - pinLen - 3; ly = cy + 3; la = 'end';
+      nx = bodyX + 4; ny = cy + 3; na = 'start';
+    } else if (num <= pinsPerSide * 2) {
+      // 底部 (N/4+1..N/2), 左到右
+      const cx = bodyX + spacing * (idx - pinsPerSide + 0.5);
+      x = cx - pinThick / 2; y = bodyY + bodyH; w = pinThick; h = pinLen;
+      lx = cx; ly = bodyY + bodyH + pinLen + 11; la = 'middle';
+      nx = cx; ny = bodyY + bodyH - 5; na = 'middle';
+    } else if (num <= pinsPerSide * 3) {
+      // 右侧 (N/2+1..3N/4), 下到上
+      const cy = bodyY + bodyH - spacing * (idx - pinsPerSide * 2 + 0.5);
+      x = bodyX + bodyW; y = cy - pinThick / 2; w = pinLen; h = pinThick;
+      lx = bodyX + bodyW + pinLen + 3; ly = cy + 3; la = 'start';
+      nx = bodyX + bodyW - 4; ny = cy + 3; na = 'end';
+    } else {
+      // 顶部 (3N/4+1..N), 右到左
+      const cx = bodyX + bodyW - spacing * (idx - pinsPerSide * 3 + 0.5);
+      x = cx - pinThick / 2; y = bodyY - pinLen; w = pinThick; h = pinLen;
+      lx = cx; ly = bodyY - pinLen - 5; la = 'middle';
+      nx = cx; ny = bodyY + 12; na = 'middle';
+    }
+
+    svg += `<g class="pin-svg-pin" data-num="${num}" data-type="${pin.type}" data-name="${pin.name}" data-port="${pin.port || ''}">
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${color}" stroke="${color}88"/>
+      <text class="pin-svg-label" x="${lx}" y="${ly}" text-anchor="${la}" fill="var(--text-secondary)">${pin.name}</text>
+      <text class="pin-svg-num" x="${nx}" y="${ny}" text-anchor="${na}">${num}</text>
+    </g>`;
+  });
+
+  // 绘制芯片主体
+  svg += `<rect x="${bodyX}" y="${bodyY}" width="${bodyW}" height="${bodyH}" rx="8"
+    fill="url(#chipBodyGrad)" stroke="var(--border-color)" stroke-width="2"/>`;
+
+  // 芯片内部标识
+  const chipName = (chipData.chip && chipData.chip.name) || 'MCU';
+  svg += `<text x="${bodyX + bodyW/2}" y="${bodyY + bodyH/2 - 8}" text-anchor="middle"
+    fill="var(--text-secondary)" font-size="18" font-weight="700" font-family="Consolas,monospace">${chipName}</text>`;
+  svg += `<text x="${bodyX + bodyW/2}" y="${bodyY + bodyH/2 + 14}" text-anchor="middle"
+    fill="var(--text-muted)" font-size="12" font-family="Consolas,monospace">${pkg.package_type}</text>`;
+
+  // pin1 标记圆点
+  svg += `<circle cx="${bodyX + 14}" cy="${bodyY + 14}" r="4" fill="var(--text-dim)"/>`;
+
+  svg += '</svg>';
+  return svg;
+}
+
+function selectPin(pinNum) {
+  selectedPinNum = pinNum;
+  const pin = pinData.pins.find(p => p.number === pinNum);
+  if (!pin) return;
+
+  // 高亮选中的引脚
+  document.querySelectorAll('.pin-svg-pin').forEach(el => {
+    el.classList.remove('active');
+    if (parseInt(el.dataset.num) === pinNum) {
+      el.querySelector('rect').setAttribute('stroke', 'var(--accent)');
+      el.querySelector('rect').setAttribute('stroke-width', '3');
+    } else {
+      el.querySelector('rect').setAttribute('stroke', el.querySelector('rect').getAttribute('fill') + '88');
+      el.querySelector('rect').setAttribute('stroke-width', '1');
+    }
+  });
+
+  renderPinDetail(pin);
+}
+
+function renderPinDetail(pin) {
+  const headerEl = document.getElementById('pinDetailHeader');
+  const bodyEl = document.getElementById('pinDetailBody');
+
+  const typeLabel = PIN_TYPE_LABELS[pin.type] || pin.type;
+  const typeColor = PIN_TYPE_COLORS[pin.type] || '#667eea';
+
+  headerEl.innerHTML = `
+    <div class="pin-detail-name">${pin.name}</div>
+    <span class="pin-detail-type" style="background:${typeColor};color:white;">${typeLabel}</span>
+    ${pin.port ? `<span class="pin-detail-type" style="background:var(--bg-tertiary);color:var(--text-secondary);margin-left:4px;">${pin.port}</span>` : ''}
+    <div class="pin-detail-desc">${pin.description || '无描述'}</div>
+    <div style="font-size:11px;color:var(--text-faint);margin-top:6px;">引脚编号 #${pin.number}</div>
+  `;
+
+  if (!pin.functions || pin.functions.length === 0) {
+    bodyEl.innerHTML = '<div class="pin-detail-empty">无复用功能信息</div>';
+    return;
+  }
+
+  let html = '<div style="font-size:12px;font-weight:600;color:var(--text-dim);margin-bottom:8px;">复用功能 (' + pin.functions.length + ')</div>';
+  html += '<div class="pin-func-list">';
+  pin.functions.forEach((fn, idx) => {
+    const periph = fn.peripheral || '';
+    html += `<div class="pin-func-item ${idx === 0 ? 'active' : ''}" data-periph="${periph}">
+      <div class="pin-func-name">${fn.name}</div>
+      ${periph ? `<div class="pin-func-periph">${periph}</div>` : ''}
+      ${fn.description ? `<div class="pin-func-desc">${fn.description}</div>` : ''}
+    </div>`;
+  });
+  html += '</div>';
+
+  bodyEl.innerHTML = html;
+
+  // 点击复用功能时跳转到对应外设
+  bodyEl.querySelectorAll('.pin-func-item').forEach(item => {
+    item.addEventListener('click', () => {
+      const periph = item.dataset.periph;
+      if (!periph) return;
+      // 尝试匹配外设
+      const periphNames = Object.keys(chipData.peripherals);
+      const matched = periphNames.find(pn => periphMatch(periph, pn, periphNames));
+      if (matched) {
+        // 切换到外设树视图并选中
+        currentView = 'peripheral';
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        document.querySelector('.nav-btn[data-view="peripheral"]').classList.add('active');
+        document.getElementById('viewPeripheral').style.display = 'flex';
+        document.getElementById('viewAddress').style.display = 'none';
+        document.getElementById('viewPin').style.display = 'none';
+        selectPeripheral(matched);
+      }
+    });
+  });
+}
+
+// 根据当前选中的外设高亮引脚
+function highlightPinsByPeripheral() {
+  if (!pinData) return;
+  const pins = pinData.pins;
+  const periphNames = Object.keys(chipData.peripherals || {});
+
+  pins.forEach(pin => {
+    const el = document.querySelector(`.pin-svg-pin[data-num="${pin.number}"]`);
+    if (!el) return;
+
+    if (!selectedPeriphName) {
+      el.classList.remove('dim');
+      return;
+    }
+
+    let isMatch = false;
+    // 检查引脚的 port 是否匹配外设
+    if (pin.port && periphMatch(pin.port, selectedPeriphName, periphNames)) {
+      isMatch = true;
+    }
+    // 检查复用功能中的 peripheral 是否匹配
+    if (!isMatch && pin.functions) {
+      pin.functions.forEach(fn => {
+        if (fn.peripheral && periphMatch(fn.peripheral, selectedPeriphName, periphNames)) {
+          isMatch = true;
+        }
+      });
+    }
+    // 检查关联外设
+    if (!isMatch && highlightedPeriphNames) {
+      if (pin.port) {
+        highlightedPeriphNames.forEach(hp => {
+          if (periphMatch(pin.port, hp, periphNames)) isMatch = true;
+        });
+      }
+      if (pin.functions) {
+        pin.functions.forEach(fn => {
+          if (fn.peripheral) {
+            highlightedPeriphNames.forEach(hp => {
+              if (periphMatch(fn.peripheral, hp, periphNames)) isMatch = true;
+            });
+          }
+        });
+      }
+    }
+
+    el.classList.toggle('dim', !isMatch);
+  });
+}
+
+// ========== AI助手 ==========
+
+function initAIHelper() {
+  const toggleBtn = document.getElementById('aiToggle');
+  const body = document.getElementById('aiPanelBody');
+  const searchBtn = document.getElementById('aiSearchBtn');
+  const searchInput = document.getElementById('aiSearchInput');
+  const pdfSelector = document.getElementById('aiPdfSelector');
+
+  toggleBtn.addEventListener('click', () => {
+    body.classList.toggle('collapsed');
+    toggleBtn.textContent = body.classList.contains('collapsed') ? '▶' : '▼';
+  });
+
+  searchBtn.addEventListener('click', () => {
+    searchPDF();
+  });
+
+  searchInput.addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') searchPDF();
+  });
+
+  loadPDFFiles();
+}
+
+function loadPDFFiles() {
+  const selector = document.getElementById('aiPdfSelector');
+  fetch('backend/pdf_list.json')
+    .then(resp => resp.json())
+    .then(data => {
+      data.files.forEach(f => {
+        const opt = document.createElement('option');
+        opt.value = f.path;
+        opt.textContent = f.name;
+        selector.appendChild(opt);
+      });
+    })
+    .catch(() => {
+      const pdfs = [
+        { name: 'STM32F103 Reference Manual', path: 'docs/stm32f103_ref.pdf' },
+        { name: 'STM32F103 Datasheet', path: 'docs/stm32f103_ds.pdf' }
+      ];
+      pdfs.forEach(f => {
+        const opt = document.createElement('option');
+        opt.value = f.path;
+        opt.textContent = f.name;
+        selector.appendChild(opt);
+      });
+    });
+}
+
+function searchPDF() {
+  const query = document.getElementById('aiSearchInput').value.trim();
+  const pdfPath = document.getElementById('aiPdfSelector').value;
+  const resultsEl = document.getElementById('aiResults');
+
+  if (!query || !pdfPath) {
+    resultsEl.innerHTML = '<div class="ai-empty">请输入搜索关键词并选择数据手册</div>';
+    return;
+  }
+
+  resultsEl.innerHTML = '<div class="ai-loading">🔍 正在搜索数据手册...</div>';
+
+  fetch(`${API_BASE}/search_pdf`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pdf_path: pdfPath, query: query })
+  })
+  .then(resp => {
+    if (!resp.ok) {
+      return resp.json().then(err => { throw new Error(err.detail || '请求失败'); });
+    }
+    return resp.json();
+  })
+  .then(data => {
+    if (data.results.length === 0) {
+      resultsEl.innerHTML = '<div class="ai-empty">未找到相关章节</div>';
+      return;
+    }
+
+    let html = '';
+    data.results.forEach((r, idx) => {
+      const indent = '&nbsp;&nbsp;'.repeat(r.level - 1);
+      const pageInfo = r.page_start === r.page_end
+        ? `第 ${r.page_start} 页`
+        : `第 ${r.page_start}-${r.page_end} 页`;
+      html += `<div class="ai-result-item" onclick="showChapterDetail('${pdfPath}', ${r.page_start}, ${r.page_end})">
+        <div class="ai-result-title">${indent}${r.title}</div>
+        <div class="ai-result-meta">
+          <span class="ai-result-page">📄 ${pageInfo}</span>
+          ${r.parent_title ? `<span>${r.parent_title}</span>` : ''}
+        </div>
+      </div>`;
+    });
+    resultsEl.innerHTML = html;
+  })
+  .catch(err => {
+    resultsEl.innerHTML = `<div class="ai-empty">❌ ${err.message}<br>请确保后端服务已启动: python backend/api_server.py</div>`;
+  });
+}
+
+function showChapterDetail(pdfPath, pageStart, pageEnd) {
+  const resultsEl = document.getElementById('aiResults');
+  resultsEl.innerHTML = '<div class="ai-loading">📖 正在加载章节内容...</div>';
+
+  fetch(`${API_BASE}/get_chapter_content`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pdf_path: pdfPath, page_start: pageStart, page_end: pageEnd })
+  })
+  .then(resp => {
+    if (!resp.ok) {
+      return resp.json().then(err => { throw new Error(err.detail || '请求失败'); });
+    }
+    return resp.json();
+  })
+  .then(data => {
+    let html = `<div style="font-size:11px;color:var(--text-faint);margin-bottom:10px;">
+      章节内容 (第 ${pageStart}-${pageEnd} 页)
+    </div>`;
+
+    if (data.text_blocks && data.text_blocks.length > 0) {
+      html += '<div style="font-size:11px;line-height:1.6;color:var(--text-secondary);">';
+      data.text_blocks.forEach(b => {
+        const weight = b.is_bold ? 'font-weight:600;' : '';
+        const size = b.font_size > 12 ? 'font-size:12px;' : '';
+        html += `<p style="${weight}${size}margin:2px 0;">${escapeHtml(b.text)}</p>`;
+      });
+      html += '</div>';
+    }
+
+    if (data.tables && data.tables.length > 0) {
+      data.tables.forEach(tbl => {
+        html += `<div style="margin-top:10px;border-top:1px solid var(--border-color);padding-top:10px;">
+          <div style="font-size:10px;color:var(--text-faint);margin-bottom:4px;">表格 (第 ${tbl.page} 页)</div>
+          <pre style="font-size:9px;color:var(--text-secondary);white-space:pre-wrap;word-break:break-all;">${escapeHtml(tbl.markdown)}</pre>
+        </div>`;
+      });
+    }
+
+    html += `<div style="margin-top:10px;"><button onclick="searchPDF()" style="font-size:10px;padding:4px 8px;border:1px solid var(--border-color);border-radius:4px;background:var(--bg-tertiary);color:var(--text-secondary);cursor:pointer;">← 返回搜索结果</button></div>`;
+
+    resultsEl.innerHTML = html;
+  })
+  .catch(err => {
+    resultsEl.innerHTML = `<div class="ai-empty">❌ 加载失败: ${err.message}</div>`;
+  });
+}
+
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+
+// ========== 启动 ==========
+loadChipData();
+initAIHelper();
+initUploadDialog();
+
+function initUploadDialog() {
+  const dropzone = document.getElementById('uploadDropzone');
+  if (!dropzone) return;
+
+  dropzone.addEventListener('click', () => {
+    document.getElementById('uploadFileInput').click();
+  });
+
+  dropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropzone.classList.add('drag-over');
+  });
+
+  dropzone.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('drag-over');
+  });
+
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('drag-over');
+    const files = e.dataTransfer.files;
+    if (files.length > 0 && files[0].type === 'application/pdf') {
+      uploadAndParsePdf(files[0]);
+    }
+  });
+}
+
+function showUploadDialog() {
+  document.getElementById('uploadDialog').classList.add('show');
+  document.getElementById('uploadProgress').style.display = 'none';
+  document.getElementById('uploadResult').style.display = 'none';
+  document.getElementById('uploadDropzone').style.display = 'block';
+  _clearLogs();
+  _hideError();
+}
+
+function hideUploadDialog() {
+  document.getElementById('uploadDialog').classList.remove('show');
+  _stopPolling();
+}
+
+function handleFileSelect(e) {
+  const file = e.target.files[0];
+  if (file) {
+    uploadAndParsePdf(file);
+  }
+}
+
+function toggleLogs() {
+  _logsExpanded = !_logsExpanded;
+  const content = document.getElementById('logsContent');
+  const btn = document.getElementById('logsToggleBtn');
+  if (_logsExpanded) {
+    content.classList.add('expanded');
+    btn.textContent = '收起';
+    content.scrollTop = content.scrollHeight;
+  } else {
+    content.classList.remove('expanded');
+    btn.textContent = '展开';
+  }
+}
+
+function _clearLogs() {
+  const logsDiv = document.getElementById('logsContent');
+  if (logsDiv) logsDiv.innerHTML = '';
+  _lastLogCount = 0;
+}
+
+function _addLog(step, message, level = 'info') {
+  const logsDiv = document.getElementById('logsContent');
+  if (!logsDiv) return;
+  const logEl = document.createElement('div');
+  logEl.className = `log-item log-${level}`;
+  const levelIcon = level === 'warning' ? '⚠️ ' : level === 'error' ? '❌ ' : '  ';
+  logEl.innerHTML = `<span class="log-step">[${step}]</span>${levelIcon}${message}`;
+  logsDiv.appendChild(logEl);
+  if (_logsExpanded) {
+    logsDiv.scrollTop = logsDiv.scrollHeight;
+  }
+}
+
+function _updateLogs(logs) {
+  if (!logs || logs.length <= _lastLogCount) return;
+  for (let i = _lastLogCount; i < logs.length; i++) {
+    const log = logs[i];
+    _addLog(log.step || '?', log.message || '', log.level || 'info');
+  }
+  _lastLogCount = logs.length;
+}
+
+function _showError(message, detail = '') {
+  const errDiv = document.getElementById('errorDetails');
+  const retryBtn = document.getElementById('errorRetryBtn');
+  const progressFill = document.getElementById('progressFill');
+  
+  if (progressFill) {
+    progressFill.style.background = 'linear-gradient(90deg, #f5576c, #f093fb)';
+  }
+  
+  if (errDiv && detail) {
+    errDiv.textContent = detail;
+    errDiv.classList.add('show');
+  }
+  if (retryBtn) retryBtn.classList.add('show');
+}
+
+function _hideError() {
+  const errDiv = document.getElementById('errorDetails');
+  const retryBtn = document.getElementById('errorRetryBtn');
+  const progressFill = document.getElementById('progressFill');
+  
+  if (errDiv) errDiv.classList.remove('show');
+  if (retryBtn) retryBtn.classList.remove('show');
+  if (progressFill) progressFill.style.background = '';
+}
+
+async function uploadAndParsePdf(file) {
+  const dropzone = document.getElementById('uploadDropzone');
+  const progressDiv = document.getElementById('uploadProgress');
+  const progressFill = document.getElementById('progressFill');
+  const progressText = document.getElementById('progressText');
+  const progressTitle = document.getElementById('progressTitle');
+  const resultDiv = document.getElementById('uploadResult');
+
+  _pendingFile = file;
+  dropzone.style.display = 'none';
+  progressDiv.style.display = 'block';
+  resultDiv.style.display = 'none';
+  _clearLogs();
+  _hideError();
+  progressFill.style.width = '5%';
+  progressText.textContent = '5%';
+  progressTitle.textContent = '正在上传文件...';
+  _addLog('upload', '开始上传文件: ' + file.name);
+
+  try {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const uploadResp = await fetch(`${API_BASE}/api/upload_pdf`, {
+      method: 'POST',
+      body: formData
+    });
+
+    if (!uploadResp.ok) {
+      const errData = await uploadResp.json().catch(() => ({}));
+      throw new Error(errData.detail || '上传失败');
+    }
+
+    const uploadResult = await uploadResp.json();
+    uploadedPdfPath = uploadResult.filepath;
+    _addLog('upload', `上传完成: ${uploadResult.total_pages}页, ${uploadResult.chapter_count}章节`);
+
+    progressFill.style.width = '15%';
+    progressText.textContent = '15%';
+    progressTitle.textContent = '开始解析...';
+
+    const mode = document.querySelector('input[name="parseMode"]:checked').value;
+    const asyncResp = await fetch(`${API_BASE}/api/parse_svd_async`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pdf_path: uploadedPdfPath, mode: mode })
+    });
+
+    if (!asyncResp.ok) {
+      const errData = await asyncResp.json().catch(() => ({}));
+      throw new Error(errData.detail || '创建解析任务失败');
+    }
+
+    const asyncResult = await asyncResp.json();
+    _currentTaskId = asyncResult.task_id;
+    _addLog('task', `解析任务已创建: ${_currentTaskId}`);
+
+    _startPolling();
+
+  } catch (error) {
+    console.error('上传解析失败:', error);
+    if (progressTitle) progressTitle.textContent = `错误: ${error.message}`;
+    if (progressFill) {
+      progressFill.style.width = '100%';
+      progressFill.style.background = 'linear-gradient(90deg, #f5576c, #f093fb)';
+    }
+    if (progressText) progressText.textContent = '失败';
+    _addLog('error', error.message, 'error');
+    _showError(error.message);
+  }
+}
+
+function _startPolling() {
+  if (_pollingInterval) clearInterval(_pollingInterval);
+  _pollingInterval = setInterval(_pollTask, 1000);
+  _pollTask();
+}
+
+function _stopPolling() {
+  if (_pollingInterval) {
+    clearInterval(_pollingInterval);
+    _pollingInterval = null;
+  }
+}
+
+async function _pollTask() {
+  if (!_currentTaskId) return;
+
+  try {
+    const resp = await fetch(`${API_BASE}/api/task/${_currentTaskId}`);
+    if (!resp.ok) return;
+    
+    const task = await resp.json();
+    _updateProgress(task);
+
+    if (task.status === 'completed') {
+      _stopPolling();
+      _handleTaskComplete(task);
+    } else if (task.status === 'failed') {
+      _stopPolling();
+      _handleTaskFailed(task);
+    }
+  } catch (e) {
+    console.warn('Poll error:', e);
+  }
+}
+
+function _updateProgress(task) {
+  const progressFill = document.getElementById('progressFill');
+  const progressText = document.getElementById('progressText');
+  const progressTitle = document.getElementById('progressTitle');
+
+  const pct = Math.round((task.progress || 0) * 100);
+  if (progressFill) progressFill.style.width = pct + '%';
+  if (progressText) progressText.textContent = pct + '%';
+  
+  if (task.message && progressTitle) {
+    progressTitle.textContent = task.message;
+  }
+
+  if (task.logs) {
+    _updateLogs(task.logs);
+  }
+}
+
+function _handleTaskComplete(task) {
+  const progressDiv = document.getElementById('uploadProgress');
+  const resultDiv = document.getElementById('uploadResult');
+  const resultStats = document.getElementById('resultStats');
+  const resultTitle = document.querySelector('.result-title');
+  const resultIcon = document.querySelector('.result-icon');
+
+  const result = task.result;
+  parsedSvdData = result.svd_json;
+
+  _addLog('done', `解析完成: ${result.peripheral_count}外设, ${result.register_count}寄存器`);
+
+  if (task.warnings && task.warnings.length > 0) {
+    task.warnings.forEach(w => _addLog('warning', w, 'warning'));
+  }
+
+  if (task.llm_stats) {
+    _addLog('stats', `LLM调用: ${task.llm_stats.total_calls}次, 成功${task.llm_stats.success_calls}次, 缓存命中${task.llm_stats.cached_hits}次`);
+  }
+
+  if (progressDiv) progressDiv.style.display = 'none';
+  if (resultDiv) resultDiv.style.display = 'block';
+  if (resultIcon) resultIcon.textContent = '✅';
+  if (resultTitle) resultTitle.textContent = '解析完成！';
+
+  let statsHtml = `
+    <div class="result-stat-item">
+      <div class="result-stat-num">${result.peripheral_count}</div>
+      <div class="result-stat-label">外设</div>
+    </div>
+    <div class="result-stat-item">
+      <div class="result-stat-num">${result.register_count}</div>
+      <div class="result-stat-label">寄存器</div>
+    </div>
+  `;
+
+  if (task.duration) {
+    statsHtml += `
+      <div class="result-stat-item">
+        <div class="result-stat-num" style="font-size:18px;">${(task.duration / 1000).toFixed(1)}s</div>
+        <div class="result-stat-label">耗时</div>
+      </div>
+    `;
+  }
+
+  if (resultStats) resultStats.innerHTML = statsHtml;
+}
+
+function _handleTaskFailed(task) {
+  const progressTitle = document.getElementById('progressTitle');
+  const progressFill = document.getElementById('progressFill');
+  const progressText = document.getElementById('progressText');
+
+  const errorMsg = task.error?.message || '解析失败';
+  if (progressTitle) progressTitle.textContent = `错误: ${errorMsg}`;
+  if (progressFill) {
+    progressFill.style.width = '100%';
+    progressFill.style.background = 'linear-gradient(90deg, #f5576c, #f093fb)';
+  }
+  if (progressText) progressText.textContent = '失败';
+  _addLog('error', errorMsg, 'error');
+
+  let detail = '';
+  if (task.error?.detail) {
+    detail = task.error.detail;
+  }
+
+  _showError(errorMsg, detail);
+}
+
+function retryParse() {
+  if (_pendingFile && uploadedPdfPath) {
+    const progressFill = document.getElementById('progressFill');
+    const progressText = document.getElementById('progressText');
+    const progressTitle = document.getElementById('progressTitle');
+    
+    _hideError();
+    _clearLogs();
+    if (progressFill) {
+      progressFill.style.width = '15%';
+      progressFill.style.background = '';
+    }
+    if (progressText) progressText.textContent = '15%';
+    if (progressTitle) progressTitle.textContent = '重新解析中...';
+    _addLog('retry', '开始重新解析');
+
+    const mode = document.querySelector('input[name="parseMode"]:checked').value;
+    fetch(`${API_BASE}/api/parse_svd_async`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pdf_path: uploadedPdfPath, mode: mode })
+    })
+    .then(r => r.json())
+    .then(data => {
+      if (data.task_id) {
+        _currentTaskId = data.task_id;
+        _startPolling();
+      }
+    })
+    .catch(e => {
+      _addLog('error', '重试失败: ' + e.message, 'error');
+    });
+  }
+}
+
+function applyParsedData() {
+  if (!parsedSvdData) return;
+
+  chipData = adaptSvdJsonToOldFormat(parsedSvdData);
+  postProcessChipData();
+  initApp();
+
+  hideUploadDialog();
+
+  const chipName = parsedSvdData.device?.name || '上传的芯片';
+  const selector = document.getElementById('chipSelector');
+  const opt = document.createElement('option');
+  opt.value = '__uploaded__';
+  opt.textContent = chipName + ' (上传)';
+  opt.selected = true;
+  selector.insertBefore(opt, selector.firstChild);
+}
+</script>
+</body>
+</html>

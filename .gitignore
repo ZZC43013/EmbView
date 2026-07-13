@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Cache & uploads (runtime generated)
+backend/cache/
+backend/uploads/
+chips/
+
+# Test PDFs (large binary files)
+testpdf/
+*.pdf
+
+# Test outputs
+test_output.json
+test_output*.json
+
+# Debug scripts
+debug_server.py
+debug_server2.py
+
+# Environment variables
+.env
+.env.local
+
+# CMSIS-SVD data (third-party, too large for repo)
+cmsis-svd-data/
