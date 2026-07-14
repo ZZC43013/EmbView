@@ -36,7 +36,7 @@ from extractors.structured_pdf import (
 class LangChainAgentTeam:
     def __init__(
         self,
-        llm_model: str = "deepseek-chat",
+        llm_model: str = "",
         api_key: str = "",
         base_url: str = "",
         temperature: float = 0.1,
@@ -49,7 +49,7 @@ class LangChainAgentTeam:
         self.progress_callback = progress_callback or (lambda step, progress, msg: None)
         self.warnings: List[str] = []
         self.logs: List[Dict[str, Any]] = []
-        
+
         self.llm = ReliableLLM(
             api_key=api_key,
             base_url=base_url,

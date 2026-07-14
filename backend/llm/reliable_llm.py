@@ -81,14 +81,22 @@ class LLMCallStats:
         return self.success_calls / self.total_calls
 
 
+# 尝试导入统一配置系统（如果可用）
+try:
+    from config import settings as _app_settings
+    _HAS_APP_CONFIG = True
+except ImportError:
+    _HAS_APP_CONFIG = False
+
+
 class ReliableLLM:
     """可靠的LLM调用封装"""
-    
+
     def __init__(
         self,
         api_key: str = "",
         base_url: str = "",
-        model: str = "deepseek-chat",
+        model: str = "",
         temperature: float = 0.1,
         max_retries: int = 3,
         base_delay: float = 1.0,
@@ -98,17 +106,27 @@ class ReliableLLM:
         enable_cache: bool = True,
     ):
         import os
+
+        # 从统一配置系统读取默认值
+        if _HAS_APP_CONFIG:
+            api_key = api_key or _app_settings.llm.api_key
+            base_url = base_url or _app_settings.llm.base_url
+            model = model or _app_settings.llm.model
+            temperature = temperature or _app_settings.llm.temperature
+            max_retries = max_retries or _app_settings.llm.max_retries
+            timeout = timeout or _app_settings.llm.timeout
+
         if api_key:
             os.environ['OPENAI_API_KEY'] = api_key
         if base_url:
             os.environ['OPENAI_API_BASE'] = base_url
-        
+
         self.client = OpenAI(
             api_key=api_key or os.environ.get('OPENAI_API_KEY', ''),
             base_url=base_url or os.environ.get('OPENAI_API_BASE', ''),
             timeout=timeout,
         )
-        self.model = model
+        self.model = model or "deepseek-chat"
         self.temperature = temperature
         self.max_retries = max_retries
         self.base_delay = base_delay

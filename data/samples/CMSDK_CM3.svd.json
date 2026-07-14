@@ -1,0 +1,3359 @@
+{
+  "$schema": "https://trae-cn.mchost.guru/svd-json/v1.0/schema.json",
+  "device": {
+    "name": "CMSDK_CM3",
+    "vendor": "ARM Ltd.",
+    "family": "ARM Cortex M3",
+    "series": "ARM Cortex M3",
+    "core": "CM3",
+    "core_revision": "r2p1",
+    "address_unit_bits": 8,
+    "width": 32,
+    "description": {
+      "en": "ARM 32-bit Cortex-M3 based device",
+      "zh": ""
+    }
+  },
+  "peripherals": [
+    {
+      "name": "TIMER0",
+      "version": "1.0",
+      "description": {
+        "en": "Timer 0",
+        "zh": ""
+      },
+      "group_name": "TIMER",
+      "base_address": 1073741824,
+      "address_block": {
+        "offset": 0,
+        "size": 16,
+        "usage": "registers"
+      },
+      "interrupts": [
+        {
+          "name": "TIMER0",
+          "value": 8,
+          "description": {
+            "en": "Timer 0 Interrupt",
+            "zh": ""
+          }
+        }
+      ],
+      "registers": [
+        {
+          "name": "CTRL",
+          "description": {
+            "en": "Control Register",
+            "zh": ""
+          },
+          "address_offset": 0,
+          "size": 32,
+          "access": "read-write",
+          "fields": [
+            {
+              "name": "ENABLE",
+              "description": {
+                "en": "Enable",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Disable",
+                  "value": 0,
+                  "description": {
+                    "en": "Timer is disabled",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Enable",
+                  "value": 1,
+                  "description": {
+                    "en": "Timer is enabled",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "EXTIN",
+              "description": {
+                "en": "External Input as Enable",
+                "zh": ""
+              },
+              "bit_offset": 1,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Disable",
+                  "value": 0,
+                  "description": {
+                    "en": "External Input as Enable is disabled",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Enable",
+                  "value": 1,
+                  "description": {
+                    "en": "External Input as Enable is enabled",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "EXTCLK",
+              "description": {
+                "en": "External Clock Enable",
+                "zh": ""
+              },
+              "bit_offset": 2,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Disable",
+                  "value": 0,
+                  "description": {
+                    "en": "External Clock s disabled",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Enable",
+                  "value": 1,
+                  "description": {
+                    "en": "External Clock is enabled",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "INTEN",
+              "description": {
+                "en": "Interrupt Enable",
+                "zh": ""
+              },
+              "bit_offset": 3,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Disable",
+                  "value": 0,
+                  "description": {
+                    "en": "Interrupt is disabled",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Enable",
+                  "value": 1,
+                  "description": {
+                    "en": "Interrupt is enabled",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            }
+          ]
+        },
+        {
+          "name": "VALUE",
+          "description": {
+            "en": "Current Timer Counter Value",
+            "zh": ""
+          },
+          "address_offset": 4,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "RELOAD",
+          "description": {
+            "en": "Counter Reload Value",
+            "zh": ""
+          },
+          "address_offset": 8,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "INTSTATUS",
+          "description": {
+            "en": "Timer Interrupt status register",
+            "zh": ""
+          },
+          "address_offset": 12,
+          "size": 32,
+          "access": "read-only",
+          "fields": []
+        },
+        {
+          "name": "INTCLEAR",
+          "description": {
+            "en": "Timer Interrupt clear register",
+            "zh": ""
+          },
+          "address_offset": 12,
+          "size": 32,
+          "access": "write-only",
+          "fields": []
+        }
+      ],
+      "instance_of": "TIMER"
+    },
+    {
+      "name": "TIMER1",
+      "version": "1.0",
+      "description": {
+        "en": "",
+        "zh": ""
+      },
+      "group_name": "Timer",
+      "base_address": 1073745920,
+      "address_block": {
+        "offset": 0,
+        "size": 0,
+        "usage": "registers"
+      },
+      "interrupts": [
+        {
+          "name": "TIMER1",
+          "value": 9,
+          "description": {
+            "en": "Timer 1 Interrupt",
+            "zh": ""
+          }
+        }
+      ],
+      "registers": [],
+      "derived_from": "TIMER0",
+      "instance_of": "TIMER"
+    },
+    {
+      "name": "DUALTIMER",
+      "version": "1.0",
+      "description": {
+        "en": "Dual Timer",
+        "zh": ""
+      },
+      "group_name": "DUALTIMER",
+      "base_address": 1073750016,
+      "address_block": {
+        "offset": 0,
+        "size": 60,
+        "usage": "registers"
+      },
+      "interrupts": [
+        {
+          "name": "DUALTIMER",
+          "value": 10,
+          "description": {
+            "en": "Dual Timer Interrupt",
+            "zh": ""
+          }
+        }
+      ],
+      "registers": [
+        {
+          "name": "TIMER1LOAD",
+          "description": {
+            "en": "Timer 1 Load Register",
+            "zh": ""
+          },
+          "address_offset": 0,
+          "size": 32,
+          "access": "read-write",
+          "fields": [],
+          "reset_value": 0
+        },
+        {
+          "name": "TIMER1VALUE",
+          "description": {
+            "en": "Timer 1 Value Register",
+            "zh": ""
+          },
+          "address_offset": 4,
+          "size": 32,
+          "access": "read-only",
+          "fields": [],
+          "reset_value": 4294967295
+        },
+        {
+          "name": "TIMER1CONTROL",
+          "description": {
+            "en": "Timer 1 Control Register",
+            "zh": ""
+          },
+          "address_offset": 8,
+          "size": 32,
+          "access": "read-write",
+          "fields": [
+            {
+              "name": "OneShotCount",
+              "description": {
+                "en": "Selects one-shot or wrapping counter mode.",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Wrapping",
+                  "value": 0,
+                  "description": {
+                    "en": "Wrapping counter mode",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "OneShot",
+                  "value": 1,
+                  "description": {
+                    "en": "One-shot counter mode",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "TimerSize",
+              "description": {
+                "en": "Selects 16-bit or 32- bit counter operation.",
+                "zh": ""
+              },
+              "bit_offset": 1,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "16-bit",
+                  "value": 0,
+                  "description": {
+                    "en": "16-bit counter mode",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "32-bit",
+                  "value": 1,
+                  "description": {
+                    "en": "32-bit counter mode",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "TimerPre",
+              "description": {
+                "en": "Timer prescale bits.",
+                "zh": ""
+              },
+              "bit_offset": 2,
+              "bit_width": 2,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "divided by 1",
+                  "value": 0,
+                  "description": {
+                    "en": "clock is divided by 1",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "divided by 16",
+                  "value": 1,
+                  "description": {
+                    "en": "clock is divided by 16",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "divided by 256",
+                  "value": 2,
+                  "description": {
+                    "en": "clock is divided by 256",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "InterruptEnable",
+              "description": {
+                "en": "Interrupt Enable bit.",
+                "zh": ""
+              },
+              "bit_offset": 5,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Disable",
+                  "value": 0,
+                  "description": {
+                    "en": "Interrupt is disabled.",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Enable",
+                  "value": 1,
+                  "description": {
+                    "en": "Interrupt is enabled.",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "TimerMode",
+              "description": {
+                "en": "Timer Mode bit.",
+                "zh": ""
+              },
+              "bit_offset": 6,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Free-Running",
+                  "value": 0,
+                  "description": {
+                    "en": "Free-Running timer mode.",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Periodic",
+                  "value": 1,
+                  "description": {
+                    "en": "Periodic timer mode.",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "TimerEnable",
+              "description": {
+                "en": "Timer Enable Enable bit.",
+                "zh": ""
+              },
+              "bit_offset": 7,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Disable",
+                  "value": 0,
+                  "description": {
+                    "en": "Timer is disabled.",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Enable",
+                  "value": 1,
+                  "description": {
+                    "en": "Timer is enabled.",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 32
+        },
+        {
+          "name": "TIMER1INTCLR",
+          "description": {
+            "en": "Timer 1 Interrupt Clear Register",
+            "zh": ""
+          },
+          "address_offset": 12,
+          "size": 32,
+          "access": "write-only",
+          "fields": [
+            {
+              "name": "INT",
+              "description": {
+                "en": "Interrupt",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "write-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "TIMER1RIS",
+          "description": {
+            "en": "Timer 1 Raw Interrupt Status Register",
+            "zh": ""
+          },
+          "address_offset": 16,
+          "size": 32,
+          "access": "read-only",
+          "fields": [
+            {
+              "name": "RIS",
+              "description": {
+                "en": "Raw Timer Interrupt",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "TIMER1MIS",
+          "description": {
+            "en": "Timer 1 Mask Interrupt Status Register",
+            "zh": ""
+          },
+          "address_offset": 20,
+          "size": 32,
+          "access": "read-only",
+          "fields": [
+            {
+              "name": "MIS",
+              "description": {
+                "en": "Masked Timer Interrupt",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "TIMER1BGLOAD",
+          "description": {
+            "en": "Timer 1 Background Load Register",
+            "zh": ""
+          },
+          "address_offset": 24,
+          "size": 32,
+          "access": "read-write",
+          "fields": [],
+          "reset_value": 0
+        },
+        {
+          "name": "TIMER2LOAD",
+          "description": {
+            "en": "Timer 2 Load Register",
+            "zh": ""
+          },
+          "address_offset": 32,
+          "size": 32,
+          "access": "read-write",
+          "fields": [],
+          "reset_value": 0
+        },
+        {
+          "name": "TIMER2VALUE",
+          "description": {
+            "en": "Timer 2 Value Register",
+            "zh": ""
+          },
+          "address_offset": 36,
+          "size": 32,
+          "access": "read-only",
+          "fields": [],
+          "reset_value": 4294967295
+        },
+        {
+          "name": "TIMER2CONTROL",
+          "description": {
+            "en": "Timer 2 Control Register",
+            "zh": ""
+          },
+          "address_offset": 40,
+          "size": 32,
+          "access": "read-write",
+          "fields": [
+            {
+              "name": "OneShotCount",
+              "description": {
+                "en": "Selects one-shot or wrapping counter mode.",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Wrapping",
+                  "value": 0,
+                  "description": {
+                    "en": "Wrapping counter mode",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "OneShot",
+                  "value": 1,
+                  "description": {
+                    "en": "One-shot counter mode",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "TimerSize",
+              "description": {
+                "en": "Selects 16-bit or 32- bit counter operation.",
+                "zh": ""
+              },
+              "bit_offset": 1,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "16-bit",
+                  "value": 0,
+                  "description": {
+                    "en": "16-bit counter mode",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "32-bit",
+                  "value": 1,
+                  "description": {
+                    "en": "32-bit counter mode",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "TimerPre",
+              "description": {
+                "en": "Timer prescale bits.",
+                "zh": ""
+              },
+              "bit_offset": 2,
+              "bit_width": 2,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "divided by 1",
+                  "value": 0,
+                  "description": {
+                    "en": "clock is divided by 1",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "divided by 16",
+                  "value": 1,
+                  "description": {
+                    "en": "clock is divided by 16",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "divided by 256",
+                  "value": 2,
+                  "description": {
+                    "en": "clock is divided by 256",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "InterruptEnable",
+              "description": {
+                "en": "Interrupt Enable bit.",
+                "zh": ""
+              },
+              "bit_offset": 5,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Disable",
+                  "value": 0,
+                  "description": {
+                    "en": "Interrupt is disabled.",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Enable",
+                  "value": 1,
+                  "description": {
+                    "en": "Interrupt is enabled.",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "TimerMode",
+              "description": {
+                "en": "Timer Mode bit.",
+                "zh": ""
+              },
+              "bit_offset": 6,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Free-Running",
+                  "value": 0,
+                  "description": {
+                    "en": "Free-Running timer mode.",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Periodic",
+                  "value": 1,
+                  "description": {
+                    "en": "Periodic timer mode.",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "TimerEnable",
+              "description": {
+                "en": "Timer Enable Enable bit.",
+                "zh": ""
+              },
+              "bit_offset": 7,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Disable",
+                  "value": 0,
+                  "description": {
+                    "en": "Timer is disabled.",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Enable",
+                  "value": 1,
+                  "description": {
+                    "en": "Timer is enabled.",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 32
+        },
+        {
+          "name": "TIMER2INTCLR",
+          "description": {
+            "en": "Timer 2 Interrupt Clear Register",
+            "zh": ""
+          },
+          "address_offset": 44,
+          "size": 32,
+          "access": "write-only",
+          "fields": [
+            {
+              "name": "INT",
+              "description": {
+                "en": "Interrupt",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "write-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "TIMER2RIS",
+          "description": {
+            "en": "Timer 2 Raw Interrupt Status Register",
+            "zh": ""
+          },
+          "address_offset": 48,
+          "size": 32,
+          "access": "read-only",
+          "fields": [
+            {
+              "name": "RIS",
+              "description": {
+                "en": "Raw Timer Interrupt",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "TIMER2MIS",
+          "description": {
+            "en": "Timer 2 Mask Interrupt Status Register",
+            "zh": ""
+          },
+          "address_offset": 52,
+          "size": 32,
+          "access": "read-only",
+          "fields": [
+            {
+              "name": "MIS",
+              "description": {
+                "en": "Masked Timer Interrupt",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "TIMER2BGLOAD",
+          "description": {
+            "en": "Timer 2 Background Load Register",
+            "zh": ""
+          },
+          "address_offset": 56,
+          "size": 32,
+          "access": "read-write",
+          "fields": [],
+          "reset_value": 0
+        }
+      ]
+    },
+    {
+      "name": "UART0",
+      "version": "1.0",
+      "description": {
+        "en": "UART 0",
+        "zh": ""
+      },
+      "group_name": "UART",
+      "base_address": 1073758208,
+      "address_block": {
+        "offset": 0,
+        "size": 20,
+        "usage": "registers"
+      },
+      "interrupts": [
+        {
+          "name": "UART0_RX",
+          "value": 0,
+          "description": {
+            "en": "UART 0 Receive Interrupt",
+            "zh": ""
+          }
+        }
+      ],
+      "registers": [
+        {
+          "name": "DATA",
+          "description": {
+            "en": "Recieve and Transmit Data Value",
+            "zh": ""
+          },
+          "address_offset": 0,
+          "size": 8,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "STATE",
+          "description": {
+            "en": "UART Status Register",
+            "zh": ""
+          },
+          "address_offset": 4,
+          "size": 32,
+          "access": "read-write",
+          "fields": [
+            {
+              "name": "RXOV",
+              "description": {
+                "en": "RX Buffer Overun (write 1 to clear)",
+                "zh": ""
+              },
+              "bit_offset": 3,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "TXOV",
+              "description": {
+                "en": "TX Buffer Overun (write 1 to clear)",
+                "zh": ""
+              },
+              "bit_offset": 2,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "RXBF",
+              "description": {
+                "en": "RX Buffer Full",
+                "zh": ""
+              },
+              "bit_offset": 1,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "TXBF",
+              "description": {
+                "en": "TX Buffer Full",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ]
+        },
+        {
+          "name": "CTRL",
+          "description": {
+            "en": "UART Control Register",
+            "zh": ""
+          },
+          "address_offset": 8,
+          "size": 32,
+          "access": "read-write",
+          "fields": [
+            {
+              "name": "HSTX",
+              "description": {
+                "en": "High Speed Test Mode for TX only",
+                "zh": ""
+              },
+              "bit_offset": 6,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Disable",
+                  "value": 0,
+                  "description": {
+                    "en": "Disabled",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Enable",
+                  "value": 1,
+                  "description": {
+                    "en": "Enabled",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "RVOVINT",
+              "description": {
+                "en": "RX Overrun Interrupt Enable",
+                "zh": ""
+              },
+              "bit_offset": 5,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Disable",
+                  "value": 0,
+                  "description": {
+                    "en": "Disabled",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Enable",
+                  "value": 1,
+                  "description": {
+                    "en": "Enabled",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "TXOVINT",
+              "description": {
+                "en": "TX Overrun Interrupt Enable",
+                "zh": ""
+              },
+              "bit_offset": 4,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Disable",
+                  "value": 0,
+                  "description": {
+                    "en": "Disabled",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Enable",
+                  "value": 1,
+                  "description": {
+                    "en": "Enabled",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "RXINT",
+              "description": {
+                "en": "RX Interrupt Enable",
+                "zh": ""
+              },
+              "bit_offset": 3,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Disable",
+                  "value": 0,
+                  "description": {
+                    "en": "Disabled",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Enable",
+                  "value": 1,
+                  "description": {
+                    "en": "Enabled",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "TXINT",
+              "description": {
+                "en": "TX Interrupt Enable",
+                "zh": ""
+              },
+              "bit_offset": 2,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Disable",
+                  "value": 0,
+                  "description": {
+                    "en": "Disabled",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Enable",
+                  "value": 1,
+                  "description": {
+                    "en": "Enabled",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "RXEN",
+              "description": {
+                "en": "RX Enable",
+                "zh": ""
+              },
+              "bit_offset": 1,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Disable",
+                  "value": 0,
+                  "description": {
+                    "en": "Disabled",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Enable",
+                  "value": 1,
+                  "description": {
+                    "en": "Enabled",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "TXEN",
+              "description": {
+                "en": "TX Enable",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Disable",
+                  "value": 0,
+                  "description": {
+                    "en": "Disabled",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Enable",
+                  "value": 1,
+                  "description": {
+                    "en": "Enabled",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            }
+          ]
+        },
+        {
+          "name": "INTSTATUS",
+          "description": {
+            "en": "UART Interrupt Status Register",
+            "zh": ""
+          },
+          "address_offset": 12,
+          "size": 32,
+          "access": "read-only",
+          "fields": [
+            {
+              "name": "RXOV",
+              "description": {
+                "en": "RX Overrun Interrupt",
+                "zh": ""
+              },
+              "bit_offset": 3,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "TXOV",
+              "description": {
+                "en": "TX Overrun Interrupt",
+                "zh": ""
+              },
+              "bit_offset": 2,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "RXINT",
+              "description": {
+                "en": "RX Interrupt",
+                "zh": ""
+              },
+              "bit_offset": 1,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "TXINT",
+              "description": {
+                "en": "TX Interrupt",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ]
+        },
+        {
+          "name": "INTCLEAR",
+          "description": {
+            "en": "UART Interrupt CLEAR Register",
+            "zh": ""
+          },
+          "address_offset": 12,
+          "size": 32,
+          "access": "write-only",
+          "fields": [
+            {
+              "name": "RXOV",
+              "description": {
+                "en": "RX Overrun Interrupt",
+                "zh": ""
+              },
+              "bit_offset": 3,
+              "bit_width": 1,
+              "access": "write-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "TXOV",
+              "description": {
+                "en": "TX Overrun Interrupt",
+                "zh": ""
+              },
+              "bit_offset": 2,
+              "bit_width": 1,
+              "access": "write-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "RXINT",
+              "description": {
+                "en": "RX Interrupt",
+                "zh": ""
+              },
+              "bit_offset": 1,
+              "bit_width": 1,
+              "access": "write-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "TXINT",
+              "description": {
+                "en": "TX Interrupt",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "write-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ]
+        },
+        {
+          "name": "BAUDDIV",
+          "description": {
+            "en": "Baudrate Divider",
+            "zh": ""
+          },
+          "address_offset": 16,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        }
+      ],
+      "instance_of": "UART"
+    },
+    {
+      "name": "UART1",
+      "version": "1.0",
+      "description": {
+        "en": "",
+        "zh": ""
+      },
+      "group_name": "Connectivity",
+      "base_address": 1073762304,
+      "address_block": {
+        "offset": 0,
+        "size": 0,
+        "usage": "registers"
+      },
+      "interrupts": [
+        {
+          "name": "UART1_RX",
+          "value": 2,
+          "description": {
+            "en": "UART 1 Receive Interrupt",
+            "zh": ""
+          }
+        }
+      ],
+      "registers": [],
+      "derived_from": "UART0",
+      "instance_of": "UART"
+    },
+    {
+      "name": "UART2",
+      "version": "1.0",
+      "description": {
+        "en": "",
+        "zh": ""
+      },
+      "group_name": "Connectivity",
+      "base_address": 1073766400,
+      "address_block": {
+        "offset": 0,
+        "size": 0,
+        "usage": "registers"
+      },
+      "interrupts": [
+        {
+          "name": "UART2_RX",
+          "value": 4,
+          "description": {
+            "en": "UART 1 Receive Interrupt",
+            "zh": ""
+          }
+        }
+      ],
+      "registers": [],
+      "derived_from": "UART0",
+      "instance_of": "UART"
+    },
+    {
+      "name": "UART3",
+      "version": "1.0",
+      "description": {
+        "en": "",
+        "zh": ""
+      },
+      "group_name": "Connectivity",
+      "base_address": 1073770496,
+      "address_block": {
+        "offset": 0,
+        "size": 0,
+        "usage": "registers"
+      },
+      "interrupts": [
+        {
+          "name": "UART3_RX",
+          "value": 18,
+          "description": {
+            "en": "UART 3 Receive Interrupt",
+            "zh": ""
+          }
+        }
+      ],
+      "registers": [],
+      "derived_from": "UART0",
+      "instance_of": "UART"
+    },
+    {
+      "name": "UART4",
+      "version": "1.0",
+      "description": {
+        "en": "",
+        "zh": ""
+      },
+      "group_name": "Connectivity",
+      "base_address": 1073778688,
+      "address_block": {
+        "offset": 0,
+        "size": 0,
+        "usage": "registers"
+      },
+      "interrupts": [
+        {
+          "name": "UART4_RX",
+          "value": 20,
+          "description": {
+            "en": "UART 4 Receive Interrupt",
+            "zh": ""
+          }
+        }
+      ],
+      "registers": [],
+      "derived_from": "UART0",
+      "instance_of": "UART"
+    },
+    {
+      "name": "GPIO0",
+      "version": "1.0",
+      "description": {
+        "en": "general-purpose I/O",
+        "zh": ""
+      },
+      "group_name": "GPIO",
+      "base_address": 1073807360,
+      "address_block": {
+        "offset": 0,
+        "size": 60,
+        "usage": "registers"
+      },
+      "interrupts": [
+        {
+          "name": "GPIO0",
+          "value": 6,
+          "description": {
+            "en": "GPIO 0 combined interrupt",
+            "zh": ""
+          }
+        }
+      ],
+      "registers": [
+        {
+          "name": "DATA",
+          "description": {
+            "en": "Data Register",
+            "zh": ""
+          },
+          "address_offset": 0,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "DATAOUT",
+          "description": {
+            "en": "Data Output Register",
+            "zh": ""
+          },
+          "address_offset": 4,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "OUTENSET",
+          "description": {
+            "en": "Ouptut enable set Register",
+            "zh": ""
+          },
+          "address_offset": 16,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "OUTENCLR",
+          "description": {
+            "en": "Ouptut enable clear Register",
+            "zh": ""
+          },
+          "address_offset": 20,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "ALTFUNCSET",
+          "description": {
+            "en": "Alternate function set Register",
+            "zh": ""
+          },
+          "address_offset": 24,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "ALTFUNCCLR",
+          "description": {
+            "en": "Alternate function clear Register",
+            "zh": ""
+          },
+          "address_offset": 28,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "INTENSET",
+          "description": {
+            "en": "Interrupt enable set Register",
+            "zh": ""
+          },
+          "address_offset": 32,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "INTENCLR",
+          "description": {
+            "en": "Interrupt enable clear Register",
+            "zh": ""
+          },
+          "address_offset": 36,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "INTTYPESET",
+          "description": {
+            "en": "Interrupt type set Register",
+            "zh": ""
+          },
+          "address_offset": 40,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "INTTYPECLR",
+          "description": {
+            "en": "Interrupt type clear Register",
+            "zh": ""
+          },
+          "address_offset": 44,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "INTPOLSET",
+          "description": {
+            "en": "Polarity-level, edge interrupt configuration set Register",
+            "zh": ""
+          },
+          "address_offset": 48,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "INTPOLCLR",
+          "description": {
+            "en": "Polarity-level, edge interrupt configuration clear Register",
+            "zh": ""
+          },
+          "address_offset": 52,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "INTSTATUS",
+          "description": {
+            "en": "Interrupt Status Register",
+            "zh": ""
+          },
+          "address_offset": 56,
+          "size": 32,
+          "access": "read-only",
+          "fields": []
+        },
+        {
+          "name": "INTCLEAR",
+          "description": {
+            "en": "Interrupt CLEAR Register",
+            "zh": ""
+          },
+          "address_offset": 56,
+          "size": 32,
+          "access": "write-only",
+          "fields": []
+        }
+      ],
+      "instance_of": "GPIO"
+    },
+    {
+      "name": "GPIO1",
+      "version": "1.0",
+      "description": {
+        "en": "",
+        "zh": ""
+      },
+      "group_name": "GPIO",
+      "base_address": 1073811456,
+      "address_block": {
+        "offset": 0,
+        "size": 0,
+        "usage": "registers"
+      },
+      "interrupts": [
+        {
+          "name": "GPIO1",
+          "value": 7,
+          "description": {
+            "en": "GPIO 1 combined interrupt",
+            "zh": ""
+          }
+        }
+      ],
+      "registers": [],
+      "derived_from": "GPIO0",
+      "instance_of": "GPIO"
+    },
+    {
+      "name": "SPI",
+      "version": "1.0",
+      "description": {
+        "en": "SPI",
+        "zh": ""
+      },
+      "group_name": "SPI",
+      "base_address": 1073901568,
+      "address_block": {
+        "offset": 0,
+        "size": 64,
+        "usage": "registers"
+      },
+      "interrupts": [
+        {
+          "name": "SPI",
+          "value": 11,
+          "description": {
+            "en": "Combined SPI 0, SPI 1 Interrupt",
+            "zh": ""
+          }
+        }
+      ],
+      "registers": [
+        {
+          "name": "SPSTAT",
+          "description": {
+            "en": "SPI Status",
+            "zh": ""
+          },
+          "address_offset": 0,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "SPDAT",
+          "description": {
+            "en": "SPI Data",
+            "zh": ""
+          },
+          "address_offset": 2,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "SPCLK",
+          "description": {
+            "en": "SPI Clock Configuration",
+            "zh": ""
+          },
+          "address_offset": 4,
+          "size": 32,
+          "access": "read-write",
+          "fields": []
+        },
+        {
+          "name": "SPCON",
+          "description": {
+            "en": "SPI Configuration",
+            "zh": ""
+          },
+          "address_offset": 6,
+          "size": 32,
+          "access": "read-write",
+          "fields": [
+            {
+              "name": "SPEN",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "SSDIS",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 1,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "MSTRS",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 2,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "CPOL",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 3,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "CPHA",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 4,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "SPR1",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 5,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "SPR0",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 6,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "WDT",
+      "version": "1.0",
+      "description": {
+        "en": "Watchdog Timer",
+        "zh": ""
+      },
+      "group_name": "Other",
+      "base_address": 1073774592,
+      "address_block": {
+        "offset": 0,
+        "size": 3076,
+        "usage": "registers"
+      },
+      "interrupts": [
+        {
+          "name": "WDT",
+          "value": 0,
+          "description": {
+            "en": "Watchdog Interrupt",
+            "zh": ""
+          }
+        }
+      ],
+      "registers": [
+        {
+          "name": "WDOGLOAD",
+          "description": {
+            "en": "Watchdog Load Register",
+            "zh": ""
+          },
+          "address_offset": 0,
+          "size": 32,
+          "access": "read-write",
+          "fields": [],
+          "reset_value": 4294967295
+        },
+        {
+          "name": "WDOGVALUE",
+          "description": {
+            "en": "Watchdog Value Register",
+            "zh": ""
+          },
+          "address_offset": 4,
+          "size": 32,
+          "access": "read-only",
+          "fields": [],
+          "reset_value": 4294967295
+        },
+        {
+          "name": "WDOGCONTROL",
+          "description": {
+            "en": "Watchdog Control Register",
+            "zh": ""
+          },
+          "address_offset": 8,
+          "size": 32,
+          "access": "read-write",
+          "fields": [
+            {
+              "name": "INTEN",
+              "description": {
+                "en": "Enable the interrupt event",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Disable",
+                  "value": 0,
+                  "description": {
+                    "en": "Disable Watchdog interrupt",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Enable",
+                  "value": 1,
+                  "description": {
+                    "en": "ENable Watchdog interrupt.",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "RESEN",
+              "description": {
+                "en": "Enable watchdog reset output",
+                "zh": ""
+              },
+              "bit_offset": 1,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Disable",
+                  "value": 0,
+                  "description": {
+                    "en": "Disable Watchdog reset",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "Enable",
+                  "value": 1,
+                  "description": {
+                    "en": "ENable Watchdog reset",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 32
+        },
+        {
+          "name": "WDOGINTCLR",
+          "description": {
+            "en": "Watchdog Interrupt Clear Register",
+            "zh": ""
+          },
+          "address_offset": 12,
+          "size": 32,
+          "access": "write-only",
+          "fields": [
+            {
+              "name": "INT",
+              "description": {
+                "en": "Interrupt",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "write-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "WDOGRIS",
+          "description": {
+            "en": "Watchdog Raw Interrupt Status Register",
+            "zh": ""
+          },
+          "address_offset": 16,
+          "size": 32,
+          "access": "read-only",
+          "fields": [
+            {
+              "name": "RIS",
+              "description": {
+                "en": "Raw watchdog Interrupt",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "WDOGMIS",
+          "description": {
+            "en": "Watchdog Mask Interrupt Status Register",
+            "zh": ""
+          },
+          "address_offset": 20,
+          "size": 32,
+          "access": "read-only",
+          "fields": [
+            {
+              "name": "MIS",
+              "description": {
+                "en": "Masked Watchdog Interrupt",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "WDOGLOCK",
+          "description": {
+            "en": "Watchdog Lock Register",
+            "zh": ""
+          },
+          "address_offset": 3072,
+          "size": 32,
+          "access": "read-write",
+          "fields": [],
+          "reset_value": 0
+        }
+      ]
+    },
+    {
+      "name": "FPGAIO",
+      "version": "1.0",
+      "description": {
+        "en": "FPGA System Control I/O",
+        "zh": ""
+      },
+      "group_name": "Other",
+      "base_address": 1073905664,
+      "address_block": {
+        "offset": 0,
+        "size": 256,
+        "usage": "registers"
+      },
+      "interrupts": [],
+      "registers": [
+        {
+          "name": "LED",
+          "description": {
+            "en": "LED Connections",
+            "zh": ""
+          },
+          "address_offset": 0,
+          "size": 32,
+          "access": "read-write",
+          "fields": [
+            {
+              "name": "LED0",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "LED is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "LED is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "LED1",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 1,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "LED is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "LED is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "BUTTON",
+          "description": {
+            "en": "Button Connections",
+            "zh": ""
+          },
+          "address_offset": 8,
+          "size": 32,
+          "access": "read-write",
+          "fields": [
+            {
+              "name": "BUTTON0",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "BUTTON is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "BUTTON is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "BUTTON1",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 1,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "BUTTON is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "BUTTON is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "CLK1HZ",
+          "description": {
+            "en": "1Hz Up Counter",
+            "zh": ""
+          },
+          "address_offset": 16,
+          "size": 32,
+          "access": "read-only",
+          "fields": [],
+          "reset_value": 0
+        },
+        {
+          "name": "CLK100HZ",
+          "description": {
+            "en": "100Hz Up Counter",
+            "zh": ""
+          },
+          "address_offset": 20,
+          "size": 32,
+          "access": "read-only",
+          "fields": [],
+          "reset_value": 0
+        },
+        {
+          "name": "COUNTER",
+          "description": {
+            "en": "Cycle up counter",
+            "zh": ""
+          },
+          "address_offset": 24,
+          "size": 32,
+          "access": "read-write",
+          "fields": [],
+          "reset_value": 0
+        },
+        {
+          "name": "PRESCALER",
+          "description": {
+            "en": "Reload value for prescaler counter",
+            "zh": ""
+          },
+          "address_offset": 28,
+          "size": 32,
+          "access": "read-write",
+          "fields": [],
+          "reset_value": 0
+        },
+        {
+          "name": "PSCNTR",
+          "description": {
+            "en": "Prescale Counter",
+            "zh": ""
+          },
+          "address_offset": 32,
+          "size": 32,
+          "access": "read-write",
+          "fields": [],
+          "reset_value": 0
+        },
+        {
+          "name": "MISC",
+          "description": {
+            "en": "Misc. Control",
+            "zh": ""
+          },
+          "address_offset": 76,
+          "size": 32,
+          "access": "read-write",
+          "fields": [
+            {
+              "name": "SHIELD1_SPI_nCS",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 9,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "SHIELD0_SPI_nCS",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 8,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "ADC_SPI_nCS",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 7,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "CLCD_BL_CTRL",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 6,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "CLCD_RD",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 5,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "CLCD_RS",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 4,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "CLCD_RESET",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 3,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "SPI_nSS",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 1,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "CLCD_CS",
+              "description": {
+                "en": "",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        }
+      ]
+    },
+    {
+      "name": "SCC",
+      "version": "1.0",
+      "description": {
+        "en": "Serial Communication Controller",
+        "zh": ""
+      },
+      "group_name": "Other",
+      "base_address": 1073934336,
+      "address_block": {
+        "offset": 0,
+        "size": 4096,
+        "usage": "registers"
+      },
+      "interrupts": [],
+      "registers": [
+        {
+          "name": "CFG_REG0",
+          "description": {
+            "en": "",
+            "zh": ""
+          },
+          "address_offset": 0,
+          "size": 32,
+          "access": "read-write",
+          "fields": [
+            {
+              "name": "REMAP",
+              "description": {
+                "en": "1 = REMAP Block RAM to ZBT",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "CFG_REG1",
+          "description": {
+            "en": "",
+            "zh": ""
+          },
+          "address_offset": 4,
+          "size": 32,
+          "access": "read-write",
+          "fields": [
+            {
+              "name": "MCC_LED7",
+              "description": {
+                "en": "MCC LEDs: 0 = OFF 1 = ON",
+                "zh": ""
+              },
+              "bit_offset": 7,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "LED is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "LED is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "MCC_LED6",
+              "description": {
+                "en": "MCC LEDs: 0 = OFF 1 = ON",
+                "zh": ""
+              },
+              "bit_offset": 6,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "LED is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "LED is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "MCC_LED5",
+              "description": {
+                "en": "MCC LEDs: 0 = OFF 1 = ON",
+                "zh": ""
+              },
+              "bit_offset": 5,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "LED is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "LED is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "MCC_LED4",
+              "description": {
+                "en": "MCC LEDs: 0 = OFF 1 = ON",
+                "zh": ""
+              },
+              "bit_offset": 4,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "LED is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "LED is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "MCC_LED3",
+              "description": {
+                "en": "MCC LEDs: 0 = OFF 1 = ON",
+                "zh": ""
+              },
+              "bit_offset": 3,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "LED is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "LED is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "MCC_LED2",
+              "description": {
+                "en": "MCC LEDs: 0 = OFF 1 = ON",
+                "zh": ""
+              },
+              "bit_offset": 2,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "LED is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "LED is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "MCC_LED1",
+              "description": {
+                "en": "MCC LEDs: 0 = OFF 1 = ON",
+                "zh": ""
+              },
+              "bit_offset": 1,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "LED is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "LED is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "MCC_LED0",
+              "description": {
+                "en": "MCC LEDs: 0 = OFF 1 = ON",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "LED is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "LED is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "CFG_REG2",
+          "description": {
+            "en": "",
+            "zh": ""
+          },
+          "address_offset": 8,
+          "size": 32,
+          "access": "read-only",
+          "fields": [],
+          "reset_value": 0
+        },
+        {
+          "name": "CFG_REG3",
+          "description": {
+            "en": "",
+            "zh": ""
+          },
+          "address_offset": 12,
+          "size": 32,
+          "access": "read-only",
+          "fields": [
+            {
+              "name": "MCC_SWITCHE7",
+              "description": {
+                "en": "MCC SWITCHES: 0 = OFF 1 = ON",
+                "zh": ""
+              },
+              "bit_offset": 7,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "Switch is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "Switch is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "MCC_SWITCHE6",
+              "description": {
+                "en": "MCC SWITCHES: 0 = OFF 1 = ON",
+                "zh": ""
+              },
+              "bit_offset": 6,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "Switch is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "Switch is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "MCC_SWITCHE5",
+              "description": {
+                "en": "MCC SWITCHES: 0 = OFF 1 = ON",
+                "zh": ""
+              },
+              "bit_offset": 5,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "Switch is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "Switch is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "MCC_SWITCHE4",
+              "description": {
+                "en": "MCC SWITCHES: 0 = OFF 1 = ON",
+                "zh": ""
+              },
+              "bit_offset": 4,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "Switch is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "Switch is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "MCC_SWITCHE3",
+              "description": {
+                "en": "MCC SWITCHES: 0 = OFF 1 = ON",
+                "zh": ""
+              },
+              "bit_offset": 3,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "Switch is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "Switch is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "MCC_SWITCHE2",
+              "description": {
+                "en": "MCC SWITCHES: 0 = OFF 1 = ON",
+                "zh": ""
+              },
+              "bit_offset": 2,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "Switch is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "Switch is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "MCC_SWITCHE1",
+              "description": {
+                "en": "MCC SWITCHES: 0 = OFF 1 = ON",
+                "zh": ""
+              },
+              "bit_offset": 1,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "Switch is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "Switch is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            },
+            {
+              "name": "MCC_SWITCHE0",
+              "description": {
+                "en": "MCC SWITCHES: 0 = OFF 1 = ON",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-only",
+              "enumerated_values": [
+                {
+                  "name": "Off",
+                  "value": 0,
+                  "description": {
+                    "en": "Switch is off",
+                    "zh": ""
+                  }
+                },
+                {
+                  "name": "On",
+                  "value": 1,
+                  "description": {
+                    "en": "Switch is on",
+                    "zh": ""
+                  }
+                }
+              ],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "CFG_REG4",
+          "description": {
+            "en": "",
+            "zh": ""
+          },
+          "address_offset": 16,
+          "size": 32,
+          "access": "read-only",
+          "fields": [
+            {
+              "name": "BRDREV",
+              "description": {
+                "en": "Board Revision",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 4,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "CFG_REG5",
+          "description": {
+            "en": "",
+            "zh": ""
+          },
+          "address_offset": 20,
+          "size": 32,
+          "access": "read-write",
+          "fields": [
+            {
+              "name": "DEBUG",
+              "description": {
+                "en": "Debug: 0 = Serial Wire Debug 1 = JTAG",
+                "zh": ""
+              },
+              "bit_offset": 5,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "CFG_REG6",
+          "description": {
+            "en": "",
+            "zh": ""
+          },
+          "address_offset": 24,
+          "size": 32,
+          "access": "read-only",
+          "fields": [],
+          "reset_value": 0
+        },
+        {
+          "name": "CFG_REG7",
+          "description": {
+            "en": "",
+            "zh": ""
+          },
+          "address_offset": 28,
+          "size": 32,
+          "access": "read-only",
+          "fields": [],
+          "reset_value": 0
+        },
+        {
+          "name": "SYS_CFGDATA_RTN",
+          "description": {
+            "en": "",
+            "zh": ""
+          },
+          "address_offset": 160,
+          "size": 32,
+          "access": "read-write",
+          "fields": [],
+          "reset_value": 0
+        },
+        {
+          "name": "SYS_CFGDATA_OUT",
+          "description": {
+            "en": "",
+            "zh": ""
+          },
+          "address_offset": 164,
+          "size": 32,
+          "access": "read-write",
+          "fields": [],
+          "reset_value": 0
+        },
+        {
+          "name": "SYS_CFGCTRL",
+          "description": {
+            "en": "",
+            "zh": ""
+          },
+          "address_offset": 168,
+          "size": 32,
+          "access": "read-write",
+          "fields": [
+            {
+              "name": "START",
+              "description": {
+                "en": "Start: generates interrupt on write to this bit",
+                "zh": ""
+              },
+              "bit_offset": 31,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "RW_ACCESS",
+              "description": {
+                "en": "Read/Write Access",
+                "zh": ""
+              },
+              "bit_offset": 30,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "RFUNCVAL",
+              "description": {
+                "en": "Function Value",
+                "zh": ""
+              },
+              "bit_offset": 20,
+              "bit_width": 6,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "DEVICE",
+              "description": {
+                "en": "Device (value of 0/1/2 for supported clocks",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 12,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "SYS_CFGSTAT",
+          "description": {
+            "en": "",
+            "zh": ""
+          },
+          "address_offset": 172,
+          "size": 32,
+          "access": "read-write",
+          "fields": [
+            {
+              "name": "ERROR",
+              "description": {
+                "en": "Error Flag",
+                "zh": ""
+              },
+              "bit_offset": 1,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "COMPLETE",
+              "description": {
+                "en": "Complete Flag",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "DLL",
+          "description": {
+            "en": "DLL Lock Register",
+            "zh": ""
+          },
+          "address_offset": 256,
+          "size": 32,
+          "access": "read-write",
+          "fields": [
+            {
+              "name": "LOCKED_MASKED",
+              "description": {
+                "en": "Error Flag",
+                "zh": ""
+              },
+              "bit_offset": 24,
+              "bit_width": 8,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "LOCK_UNLOCK",
+              "description": {
+                "en": "Complete Flag",
+                "zh": ""
+              },
+              "bit_offset": 16,
+              "bit_width": 8,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "LOCKED",
+              "description": {
+                "en": "Complete Flag",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 1,
+              "access": "read-write",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "AID",
+          "description": {
+            "en": "",
+            "zh": ""
+          },
+          "address_offset": 4088,
+          "size": 32,
+          "access": "read-only",
+          "fields": [
+            {
+              "name": "FPGA_BUILD",
+              "description": {
+                "en": "FPGA Build Number",
+                "zh": ""
+              },
+              "bit_offset": 24,
+              "bit_width": 8,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "MPS2_REV",
+              "description": {
+                "en": "V2M-MPS2 target Board Revision (A=0,B=1,C=2)",
+                "zh": ""
+              },
+              "bit_offset": 20,
+              "bit_width": 4,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "NUM_CFG_REG",
+              "description": {
+                "en": "Number of SCC configuration register",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 8,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        },
+        {
+          "name": "ID",
+          "description": {
+            "en": "",
+            "zh": ""
+          },
+          "address_offset": 4092,
+          "size": 32,
+          "access": "read-only",
+          "fields": [
+            {
+              "name": "IMPLEMENTER_ID",
+              "description": {
+                "en": "Implementer ID: 0x41 = ARM",
+                "zh": ""
+              },
+              "bit_offset": 24,
+              "bit_width": 8,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "APP_NOTE_VAR",
+              "description": {
+                "en": "Application note IP variant number",
+                "zh": ""
+              },
+              "bit_offset": 20,
+              "bit_width": 4,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "IP_ARCH",
+              "description": {
+                "en": "IP Architecture: 0x4 = AHB",
+                "zh": ""
+              },
+              "bit_offset": 16,
+              "bit_width": 4,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "PRI_NUM",
+              "description": {
+                "en": "Primary Part Number: 383 = AN383",
+                "zh": ""
+              },
+              "bit_offset": 4,
+              "bit_width": 8,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            },
+            {
+              "name": "APP_REV",
+              "description": {
+                "en": "Application note IP revision number",
+                "zh": ""
+              },
+              "bit_offset": 0,
+              "bit_width": 4,
+              "access": "read-only",
+              "enumerated_values": [],
+              "write_constraint": null
+            }
+          ],
+          "reset_value": 0
+        }
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Connectivity",
+      "description": {
+        "en": "Communication interfaces",
+        "zh": "通信接口"
+      },
+      "members": [
+        "UART1",
+        "UART2",
+        "UART3",
+        "UART4"
+      ]
+    },
+    {
+      "name": "DUALTIMER",
+      "description": {
+        "en": "DUALTIMER",
+        "zh": "DUALTIMER"
+      },
+      "members": [
+        "DUALTIMER"
+      ]
+    },
+    {
+      "name": "GPIO",
+      "description": {
+        "en": "General-purpose I/O",
+        "zh": "通用输入输出"
+      },
+      "members": [
+        "GPIO0",
+        "GPIO1"
+      ]
+    },
+    {
+      "name": "Other",
+      "description": {
+        "en": "Other",
+        "zh": "Other"
+      },
+      "members": [
+        "WDT",
+        "FPGAIO",
+        "SCC"
+      ]
+    },
+    {
+      "name": "SPI",
+      "description": {
+        "en": "SPI",
+        "zh": "SPI"
+      },
+      "members": [
+        "SPI"
+      ]
+    },
+    {
+      "name": "TIMER",
+      "description": {
+        "en": "TIMER",
+        "zh": "TIMER"
+      },
+      "members": [
+        "TIMER0"
+      ]
+    },
+    {
+      "name": "Timer",
+      "description": {
+        "en": "Timer and counters",
+        "zh": "定时器"
+      },
+      "members": [
+        "TIMER1"
+      ]
+    },
+    {
+      "name": "UART",
+      "description": {
+        "en": "UART",
+        "zh": "UART"
+      },
+      "members": [
+        "UART0"
+      ]
+    }
+  ]
+}

@@ -23,9 +23,17 @@ class LLMResponse:
     latency: float = 0.0
 
 
+# 尝试导入统一配置系统（如果可用）
+try:
+    from config import settings as _app_settings
+    _HAS_APP_CONFIG = True
+except ImportError:
+    _HAS_APP_CONFIG = False
+
+
 @dataclass
 class LLMConfig:
-    provider: str = "deepseek"
+    provider: str = ""
     api_key: str = ""
     base_url: str = ""
     model: str = ""
@@ -35,15 +43,26 @@ class LLMConfig:
     skip_json_format: bool = False
 
     def __post_init__(self):
+        # 优先从统一配置系统读取
+        if _HAS_APP_CONFIG and not self.api_key:
+            self.provider = self.provider or _app_settings.llm.provider
+            self.api_key = self.api_key or _app_settings.llm.api_key
+            self.base_url = self.base_url or _app_settings.llm.base_url
+            self.model = self.model or _app_settings.llm.model
+            self.temperature = self.temperature or _app_settings.llm.temperature
+            self.max_retries = self.max_retries or _app_settings.llm.max_retries
+            self.timeout = self.timeout or _app_settings.llm.timeout
+
+        # 回退到环境变量
         if not self.api_key:
-            env_key = f"{self.provider.upper()}_API_KEY"
-            self.api_key = os.environ.get(env_key, "")
+            env_key = f"{self.provider.upper()}_API_KEY" if self.provider else "LLM_API_KEY"
+            self.api_key = os.environ.get(env_key, "") or os.environ.get("DEEPSEEK_API_KEY", "")
         if not self.base_url:
             defaults = {
                 "deepseek": "https://api.deepseek.com/v1",
                 "openai": "https://api.openai.com/v1",
             }
-            self.base_url = defaults.get(self.provider, "")
+            self.base_url = defaults.get(self.provider, "https://api.deepseek.com/v1")
         if not self.model:
             defaults = {
                 "deepseek": "deepseek-chat",

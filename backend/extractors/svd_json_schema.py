@@ -288,9 +288,11 @@ class Peripheral:
     address_block: AddressBlock = field(default_factory=AddressBlock)
     interrupts: List[Interrupt] = field(default_factory=list)
     registers: List[Register] = field(default_factory=list)
+    derived_from: str = ""
+    instance_of: str = ""
 
     def to_dict(self):
-        return {
+        result = {
             "name": self.name,
             "version": self.version,
             "description": self.description.to_dict(),
@@ -298,8 +300,13 @@ class Peripheral:
             "base_address": self.base_address,
             "address_block": self.address_block.to_dict(),
             "interrupts": [i.to_dict() for i in self.interrupts],
-            "registers": [r.to_dict() for r in self.registers]
+            "registers": [r.to_dict() for r in self.registers],
         }
+        if self.derived_from:
+            result["derived_from"] = self.derived_from
+        if self.instance_of:
+            result["instance_of"] = self.instance_of
+        return result
 
     @classmethod
     def from_dict(cls, data: dict) -> "Peripheral":
@@ -311,7 +318,9 @@ class Peripheral:
             base_address=data.get("base_address", 0),
             address_block=AddressBlock(**data.get("address_block", {})),
             interrupts=[Interrupt.from_dict(i) for i in data.get("interrupts", [])],
-            registers=[Register.from_dict(r) for r in data.get("registers", [])]
+            registers=[Register.from_dict(r) for r in data.get("registers", [])],
+            derived_from=data.get("derived_from", ""),
+            instance_of=data.get("instance_of", ""),
         )
 
 
@@ -356,17 +365,102 @@ class Device:
 
 
 @dataclass
+class PeripheralGroup:
+    """外设分组关联信息"""
+    name: str = ""
+    description: Description = field(default_factory=Description)
+    members: List[str] = field(default_factory=list)
+
+    def to_dict(self):
+        return {
+            "name": self.name,
+            "description": self.description.to_dict(),
+            "members": self.members,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "PeripheralGroup":
+        return cls(
+            name=data.get("name", ""),
+            description=Description.from_dict(data.get("description", {})),
+            members=data.get("members", []),
+        )
+
+
+@dataclass
+class PeripheralRelation:
+    """外设间关联关系（由 Agent 推理生成）"""
+    source: str = ""
+    target: str = ""
+    relation_type: str = ""  # depends_on / shares_bus / shares_interrupt / similar_function / shares_dma
+    description: Description = field(default_factory=Description)
+
+    def to_dict(self):
+        return {
+            "source": self.source,
+            "target": self.target,
+            "relation_type": self.relation_type,
+            "description": self.description.to_dict(),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "PeripheralRelation":
+        return cls(
+            source=data.get("source", ""),
+            target=data.get("target", ""),
+            relation_type=data.get("relation_type", ""),
+            description=Description.from_dict(data.get("description", {})),
+        )
+
+
+@dataclass
+class BusTopology:
+    """总线拓扑信息（由 Agent 推理生成）"""
+    bus_name: str = ""       # AHB / APB1 / APB2
+    bus_type: str = ""       # AHB / APB
+    peripherals: List[str] = field(default_factory=list)
+    description: Description = field(default_factory=Description)
+
+    def to_dict(self):
+        return {
+            "bus_name": self.bus_name,
+            "bus_type": self.bus_type,
+            "peripherals": self.peripherals,
+            "description": self.description.to_dict(),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "BusTopology":
+        return cls(
+            bus_name=data.get("bus_name", ""),
+            bus_type=data.get("bus_type", ""),
+            peripherals=data.get("peripherals", []),
+            description=Description.from_dict(data.get("description", {})),
+        )
+
+
+@dataclass
 class SvdJsonDocument:
     schema: str = "https://trae-cn.mchost.guru/svd-json/v1.0/schema.json"
     device: Device = field(default_factory=Device)
     peripherals: List[Peripheral] = field(default_factory=list)
+    groups: List[PeripheralGroup] = field(default_factory=list)
+    relations: List[PeripheralRelation] = field(default_factory=list)
+    bus_topology: List[BusTopology] = field(default_factory=list)
 
     def to_dict(self):
-        return {
+        result = {
             "$schema": self.schema,
             "device": self.device.to_dict(),
-            "peripherals": [p.to_dict() for p in self.peripherals]
+            "peripherals": [p.to_dict() for p in self.peripherals],
         }
+        if self.groups:
+            result["groups"] = [g.to_dict() for g in self.groups]
+        if self.relations:
+            result["relations"] = [r.to_dict() for r in self.relations]
+        if self.bus_topology:
+            result["bus_topology"] = [b.to_dict() for b in self.bus_topology]
+        return result
 
     def to_json(self, indent: int = 2) -> str:
         return json.dumps(self.to_dict(), indent=indent, ensure_ascii=False)
@@ -376,7 +470,10 @@ class SvdJsonDocument:
         return cls(
             schema=data.get("$schema", ""),
             device=Device.from_dict(data.get("device", {})),
-            peripherals=[Peripheral.from_dict(p) for p in data.get("peripherals", [])]
+            peripherals=[Peripheral.from_dict(p) for p in data.get("peripherals", [])],
+            groups=[PeripheralGroup.from_dict(g) for g in data.get("groups", [])],
+            relations=[PeripheralRelation.from_dict(r) for r in data.get("relations", [])],
+            bus_topology=[BusTopology.from_dict(b) for b in data.get("bus_topology", [])],
         )
 
     @classmethod

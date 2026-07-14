@@ -246,6 +246,67 @@ python server.py
 
 ---
 
+## 路线图
+
+### P0 — 基础可视化（进行中）
+
+- [x] PDF → 寄存器提取（正则快速模式）
+- [x] PDF → 寄存器提取（LLM Agent 智能模式）
+- [x] 层次化 PDF 解析，节省 Token
+- [x] LLM 调用可靠性增强（重试 / 缓存 / 超时）
+- [x] 外设分组配色 + 地址空间视图
+- [x] 双排序模式（按地址 / 按外设）
+- [x] 异步任务进度 + 实时日志
+- [x] SVD XML → SVD JSON 转换器
+- [x] 关联信息（derived_from / instance_of / groups）
+- [ ] SVD / SVD JSON 文件拖入直接可视化
+- [ ] 枚举值完整交互展示
+- [ ] 引脚分配可视化
+
+### P1 — 关联可视化
+
+- [ ] 总线拓扑图（AHB / APB）
+- [ ] 中断树 / DMA 通道分配图
+- [ ] 时钟树可视化
+- [ ] 外设依赖关系图
+- [ ] 导出标准 SVD XML
+
+### P2 — AI 辅助设计
+
+- [ ] 寄存器配置对话（「配置 USART1 为 115200 8N1」）
+- [ ] C 初始化代码生成
+- [ ] 引脚分配助手
+- [ ] 外设工作原理解释（学习辅助）
+
+详细规划见 [产品规划文档](docs/产品规划.md)。
+
+---
+
+## 项目结构
+
+```
+EmbView/
+├── docs/
+│   └── 产品规划.md            # 产品定位与功能规划（开发指南）
+├── frontend/
+│   └── index.html             # 前端单页应用
+├── backend/
+│   ├── extractors/
+│   │   ├── svd_json_schema.py # 核心数据模型
+│   │   ├── pdf_parser.py      # PDF 基础解析
+│   │   ├── structured_pdf.py  # 层次化 PDF 解析
+│   │   └── pdf_to_svd_json.py # 正则提取引擎
+│   ├── llm/
+│   │   ├── reliable_llm.py    # LLM 可靠调用
+│   │   └── agent_team_v2.py   # Agent 团队提取
+│   ├── svd_converter.py       # SVD XML → JSON 转换
+│   └── requirements.txt
+├── server.py                  # 主服务器
+└── data/samples/              # 示例数据
+```
+
+---
+
 ## License
 
 MIT License

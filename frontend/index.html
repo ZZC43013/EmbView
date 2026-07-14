@@ -166,6 +166,204 @@
     box-shadow: 0 2px 8px rgba(102,126,234,0.3);
   }
 
+  /* LLM 设置按钮 */
+  .llm-settings-btn {
+    background: linear-gradient(135deg, #7c3aed 0%, #06b6d4 100%);
+    color: white;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .llm-settings-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(124,58,237,0.4);
+  }
+
+  /* LLM 设置对话框 */
+  .llm-settings-dialog {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    z-index: 10000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  .llm-settings-dialog.show { display: flex; }
+  .llm-settings-mask {
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(15,23,42,0.7);
+    backdrop-filter: blur(8px);
+  }
+  .llm-settings-body {
+    position: relative;
+    background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+    border: 1px solid rgba(124,58,237,0.3);
+    border-radius: 16px;
+    padding: 28px;
+    width: 560px;
+    max-width: 90vw;
+    max-height: 85vh;
+    overflow-y: auto;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+  .llm-settings-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    padding-bottom: 16px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .llm-settings-header h3 {
+    color: #f1f5f9;
+    font-size: 18px;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .llm-settings-close {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    font-size: 24px;
+    cursor: pointer;
+    padding: 0;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+  }
+  .llm-settings-close:hover {
+    background: rgba(255,255,255,0.08);
+    color: #f1f5f9;
+  }
+  .llm-form-group {
+    margin-bottom: 16px;
+  }
+  .llm-form-label {
+    display: block;
+    color: #cbd5e1;
+    font-size: 13px;
+    font-weight: 500;
+    margin-bottom: 6px;
+  }
+  .llm-form-input,
+  .llm-form-select {
+    width: 100%;
+    background: rgba(15,23,42,0.6);
+    border: 1px solid rgba(124,58,237,0.25);
+    color: #f1f5f9;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    transition: all 0.2s;
+    box-sizing: border-box;
+  }
+  .llm-form-input:focus,
+  .llm-form-select:focus {
+    outline: none;
+    border-color: #7c3aed;
+    box-shadow: 0 0 0 3px rgba(124,58,237,0.2);
+  }
+  .llm-form-hint {
+    color: #94a3b8;
+    font-size: 11px;
+    margin-top: 4px;
+  }
+  .llm-provider-card {
+    background: rgba(124,58,237,0.06);
+    border: 1px solid rgba(124,58,237,0.15);
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .llm-provider-card:hover {
+    background: rgba(124,58,237,0.12);
+    border-color: rgba(124,58,237,0.4);
+  }
+  .llm-provider-card.selected {
+    background: rgba(124,58,237,0.18);
+    border-color: #7c3aed;
+    box-shadow: 0 0 0 2px rgba(124,58,237,0.3);
+  }
+  .llm-provider-name {
+    color: #f1f5f9;
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 2px;
+  }
+  .llm-provider-notes {
+    color: #94a3b8;
+    font-size: 11px;
+  }
+  .llm-form-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+  }
+  .llm-btn {
+    flex: 1;
+    padding: 10px 16px;
+    border: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .llm-btn-primary {
+    background: linear-gradient(135deg, #7c3aed 0%, #06b6d4 100%);
+    color: white;
+  }
+  .llm-btn-primary:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(124,58,237,0.4);
+  }
+  .llm-btn-secondary {
+    background: rgba(255,255,255,0.06);
+    color: #cbd5e1;
+    border: 1px solid rgba(255,255,255,0.1);
+  }
+  .llm-btn-secondary:hover {
+    background: rgba(255,255,255,0.12);
+  }
+  .llm-status {
+    margin-top: 12px;
+    padding: 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    text-align: center;
+  }
+  .llm-status.success {
+    background: rgba(34,197,94,0.15);
+    color: #4ade80;
+    border: 1px solid rgba(34,197,94,0.3);
+  }
+  .llm-status.error {
+    background: rgba(239,68,68,0.15);
+    color: #f87171;
+    border: 1px solid rgba(239,68,68,0.3);
+  }
+  .llm-current-info {
+    background: rgba(6,182,212,0.1);
+    border: 1px solid rgba(6,182,212,0.2);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 16px;
+    color: #67e8f9;
+    font-size: 12px;
+  }
+
   .upload-dialog {
     position: fixed;
     top: 0;
@@ -279,6 +477,30 @@
   }
   .upload-mode-selector input[type="radio"]:checked + span:first-of-type + span.mode-desc {
     color: var(--text-secondary);
+  }
+
+  .upload-tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 1px solid var(--border-color);
+    margin: 0 24px;
+  }
+  .upload-tab {
+    flex: 1;
+    padding: 12px 16px;
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    font-size: 14px;
+    border-bottom: 2px solid transparent;
+    transition: all 0.2s;
+  }
+  .upload-tab:hover { color: var(--text-primary); }
+  .upload-tab.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+    font-weight: 500;
   }
 
   .upload-dropzone {
@@ -1894,7 +2116,8 @@
   </div>
   <div class="navbar-right">
     <select id="chipSelector" onchange="loadChipData(this.value)"></select>
-    <button class="upload-pdf-btn" onclick="showUploadDialog()">📤 上传PDF</button>
+    <button class="upload-pdf-btn" onclick="showUploadDialog()">📤 导入文件</button>
+    <button class="llm-settings-btn" onclick="showLlmSettingsDialog()">⚙️ API 设置</button>
   </div>
 </div>
 
@@ -1902,27 +2125,42 @@
   <div class="upload-dialog-mask" onclick="hideUploadDialog()"></div>
   <div class="upload-dialog-body">
     <div class="upload-dialog-header">
-      <h3>上传数据手册</h3>
+      <h3>导入数据</h3>
       <button class="upload-dialog-close" onclick="hideUploadDialog()">×</button>
     </div>
-    <div class="upload-mode-selector">
-      <label>
-        <input type="radio" name="parseMode" value="regex" checked>
-        <span>⚡ 快速模式</span>
-        <span class="mode-desc">基于文本模式匹配，速度快</span>
-      </label>
-      <label>
-        <input type="radio" name="parseMode" value="llm">
-        <span>🧠 AI智能模式</span>
-        <span class="mode-desc">基于LLM解析，更精准</span>
-      </label>
+    <div class="upload-tabs">
+      <button class="upload-tab active" data-tab="pdf" onclick="switchUploadTab('pdf')">📄 PDF 数据手册</button>
+      <button class="upload-tab" data-tab="svd" onclick="switchUploadTab('svd')">🔧 SVD 文件</button>
     </div>
-    <div class="upload-dropzone" id="uploadDropzone">
-      <div class="upload-icon">📄</div>
-      <div class="upload-title">拖拽 PDF 文件到这里</div>
-      <div class="upload-subtitle">或点击选择文件</div>
-      <div class="upload-formats">支持 .pdf 格式的芯片数据手册</div>
-      <input type="file" id="uploadFileInput" accept=".pdf" style="display:none;" onchange="handleFileSelect(event)">
+    <div class="upload-tab-content" id="tabPdf">
+      <div class="upload-mode-selector">
+        <label>
+          <input type="radio" name="parseMode" value="regex" checked>
+          <span>⚡ 快速模式</span>
+          <span class="mode-desc">基于文本模式匹配，速度快</span>
+        </label>
+        <label>
+          <input type="radio" name="parseMode" value="llm">
+          <span>🧠 AI智能模式</span>
+          <span class="mode-desc">基于LLM解析，更精准</span>
+        </label>
+      </div>
+      <div class="upload-dropzone" id="uploadDropzone">
+        <div class="upload-icon">📄</div>
+        <div class="upload-title">拖拽 PDF 文件到这里</div>
+        <div class="upload-subtitle">或点击选择文件</div>
+        <div class="upload-formats">支持 .pdf 格式的芯片数据手册</div>
+        <input type="file" id="uploadFileInput" accept=".pdf" style="display:none;" onchange="handleFileSelect(event)">
+      </div>
+    </div>
+    <div class="upload-tab-content" id="tabSvd" style="display:none;">
+      <div class="upload-dropzone" id="uploadDropzoneSvd">
+        <div class="upload-icon">🔧</div>
+        <div class="upload-title">拖拽 SVD / JSON 文件到这里</div>
+        <div class="upload-subtitle">或点击选择文件</div>
+        <div class="upload-formats">支持 .svd 和 .svd.json 格式</div>
+        <input type="file" id="uploadSvdInput" accept=".svd,.json,.xml" style="display:none;" onchange="handleSvdFileSelect(event)">
+      </div>
     </div>
     <div class="upload-progress" id="uploadProgress" style="display:none;">
       <div class="progress-title" id="progressTitle">正在上传...</div>
@@ -1946,6 +2184,54 @@
       <div class="result-stats" id="resultStats"></div>
       <button class="result-btn" onclick="applyParsedData()">应用到可视化</button>
     </div>
+  </div>
+</div>
+
+<!-- LLM API 服务提供商设置对话框 -->
+<div class="llm-settings-dialog" id="llmSettingsDialog">
+  <div class="llm-settings-mask" onclick="hideLlmSettingsDialog()"></div>
+  <div class="llm-settings-body">
+    <div class="llm-settings-header">
+      <h3>⚙️ LLM API 服务设置</h3>
+      <button class="llm-settings-close" onclick="hideLlmSettingsDialog()">×</button>
+    </div>
+
+    <div class="llm-current-info" id="llmCurrentInfo">
+      加载中...
+    </div>
+
+    <div class="llm-form-group">
+      <label class="llm-form-label">选择 API 服务提供商</label>
+      <div id="llmProviderList">
+        <!-- 动态加载 -->
+      </div>
+    </div>
+
+    <div class="llm-form-group">
+      <label class="llm-form-label" for="llmModelSelect">模型</label>
+      <select class="llm-form-select" id="llmModelSelect">
+        <option value="">(从提供商列表选择后自动加载)</option>
+      </select>
+      <div class="llm-form-hint">不同模型精度和价格不同，推荐 deepseek-chat / gpt-4o-mini / glm-4-flash</div>
+    </div>
+
+    <div class="llm-form-group" id="apiKeyGroup">
+      <label class="llm-form-label" for="llmApiKeyInput">API Key</label>
+      <input type="password" class="llm-form-input" id="llmApiKeyInput" placeholder="留空表示保持当前 Key 不变">
+      <div class="llm-form-hint">⚠️ 仅保存在本地 .env 文件，不会上传到任何服务器</div>
+    </div>
+
+    <div class="llm-form-group" id="baseUrlGroup" style="display:none;">
+      <label class="llm-form-label" for="llmBaseUrlInput">API Base URL</label>
+      <input type="text" class="llm-form-input" id="llmBaseUrlInput" placeholder="https://api.openai.com/v1">
+    </div>
+
+    <div class="llm-form-actions">
+      <button class="llm-btn llm-btn-secondary" onclick="hideLlmSettingsDialog()">取消</button>
+      <button class="llm-btn llm-btn-primary" onclick="saveLlmSettings()">保存并应用</button>
+    </div>
+
+    <div class="llm-status" id="llmStatus" style="display:none;"></div>
   </div>
 </div>
 
@@ -3887,6 +4173,13 @@ function loadPDFFiles() {
   fetch('backend/pdf_list.json')
     .then(resp => resp.json())
     .then(data => {
+      if (!data.files || data.files.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '暂无PDF，请先上传数据手册';
+        selector.appendChild(opt);
+        return;
+      }
       data.files.forEach(f => {
         const opt = document.createElement('option');
         opt.value = f.path;
@@ -3895,16 +4188,10 @@ function loadPDFFiles() {
       });
     })
     .catch(() => {
-      const pdfs = [
-        { name: 'STM32F103 Reference Manual', path: 'docs/stm32f103_ref.pdf' },
-        { name: 'STM32F103 Datasheet', path: 'docs/stm32f103_ds.pdf' }
-      ];
-      pdfs.forEach(f => {
-        const opt = document.createElement('option');
-        opt.value = f.path;
-        opt.textContent = f.name;
-        selector.appendChild(opt);
-      });
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'PDF列表加载失败，请先上传数据手册';
+      selector.appendChild(opt);
     });
 }
 
@@ -4043,13 +4330,43 @@ function initUploadDialog() {
       uploadAndParsePdf(files[0]);
     }
   });
+
+  const svdDropzone = document.getElementById('uploadDropzoneSvd');
+  if (svdDropzone) {
+    svdDropzone.addEventListener('click', () => {
+      document.getElementById('uploadSvdInput').click();
+    });
+
+    svdDropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      svdDropzone.classList.add('drag-over');
+    });
+
+    svdDropzone.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      svdDropzone.classList.remove('drag-over');
+    });
+
+    svdDropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      svdDropzone.classList.remove('drag-over');
+      const files = e.dataTransfer.files;
+      if (files.length > 0) {
+        const f = files[0];
+        const ext = f.name.split('.').pop().toLowerCase();
+        if (ext === 'svd' || ext === 'json' || ext === 'xml') {
+          uploadAndConvertSvd(f);
+        }
+      }
+    });
+  }
 }
 
 function showUploadDialog() {
   document.getElementById('uploadDialog').classList.add('show');
   document.getElementById('uploadProgress').style.display = 'none';
   document.getElementById('uploadResult').style.display = 'none';
-  document.getElementById('uploadDropzone').style.display = 'block';
+  switchUploadTab('pdf');
   _clearLogs();
   _hideError();
 }
@@ -4059,10 +4376,220 @@ function hideUploadDialog() {
   _stopPolling();
 }
 
+// ============================================================
+// LLM API 服务提供商设置
+// ============================================================
+let _llmProvidersCache = [];
+let _selectedProvider = '';
+let _selectedModel = '';
+
+async function showLlmSettingsDialog() {
+  document.getElementById('llmSettingsDialog').classList.add('show');
+  document.getElementById('llmStatus').style.display = 'none';
+
+  // 加载当前设置
+  try {
+    const cur = await fetch(`${API_BASE}/api/llm_settings`).then(r => r.json());
+    document.getElementById('llmCurrentInfo').innerHTML = `
+      <div>📌 当前生效：<b>${cur.provider || '未设置'}</b> / <code>${cur.model || '(默认)'}</code></div>
+      <div style="margin-top:4px; opacity:0.8;">API Key: <code>${cur.api_key_masked || '未配置'}</code></div>
+    `;
+    _selectedProvider = cur.provider || 'deepseek';
+    _selectedModel = cur.model || '';
+  } catch (e) {
+    document.getElementById('llmCurrentInfo').textContent = '加载当前配置失败: ' + e.message;
+    _selectedProvider = 'deepseek';
+  }
+
+  // 加载提供商列表
+  try {
+    const data = await fetch(`${API_BASE}/api/providers`).then(r => r.json());
+    _llmProvidersCache = data.providers || [];
+    renderProviderList();
+  } catch (e) {
+    document.getElementById('llmProviderList').innerHTML =
+      `<div style="color:#f87171">加载提供商列表失败: ${e.message}</div>`;
+  }
+}
+
+function hideLlmSettingsDialog() {
+  document.getElementById('llmSettingsDialog').classList.remove('show');
+}
+
+function renderProviderList() {
+  const list = document.getElementById('llmProviderList');
+  list.innerHTML = _llmProvidersCache.map(p => `
+    <div class="llm-provider-card ${p.id === _selectedProvider ? 'selected' : ''}"
+         data-provider-id="${p.id}" onclick="selectProvider('${p.id}')">
+      <div class="llm-provider-name">
+        ${p.requires_key ? '🔑' : '🖥️'} ${p.name}
+      </div>
+      <div class="llm-provider-notes">${p.notes || ''}</div>
+    </div>
+  `).join('');
+
+  // 触发一次默认模型加载
+  selectProvider(_selectedProvider, false);
+}
+
+function selectProvider(providerId, toggleSelection = true) {
+  if (toggleSelection) {
+    _selectedProvider = providerId;
+  }
+  // 高亮选中的卡片
+  document.querySelectorAll('.llm-provider-card').forEach(card => {
+    card.classList.toggle('selected', card.dataset.providerId === _selectedProvider);
+  });
+
+  const provider = _llmProvidersCache.find(p => p.id === _selectedProvider);
+  if (!provider) return;
+
+  // 更新模型下拉
+  const select = document.getElementById('llmModelSelect');
+  if (provider.models && provider.models.length > 0) {
+    select.innerHTML = provider.models.map(m =>
+      `<option value="${m.id}" ${m.id === _selectedModel ? 'selected' : ''}>${m.name}</option>`
+    ).join('');
+    _selectedModel = select.value;
+  } else {
+    select.innerHTML = '<option value="">(自定义模式，请在 Base URL 处填写)</option>';
+    _selectedModel = '';
+  }
+
+  // 自定义模式显示 Base URL
+  document.getElementById('baseUrlGroup').style.display =
+    (_selectedProvider === 'custom') ? 'block' : 'none';
+
+  // API Key 显隐
+  document.getElementById('apiKeyGroup').style.display =
+    provider.requires_key ? 'block' : 'none';
+}
+
+async function saveLlmSettings() {
+  const status = document.getElementById('llmStatus');
+  status.style.display = 'none';
+
+  const payload = {
+    provider: _selectedProvider,
+    api_key: document.getElementById('llmApiKeyInput').value.trim(),
+    model: document.getElementById('llmModelSelect').value,
+    base_url: document.getElementById('llmBaseUrlInput').value.trim(),
+  };
+
+  try {
+    const r = await fetch(`${API_BASE}/api/llm_settings`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await r.json();
+    if (data.ok) {
+      status.className = 'llm-status success';
+      status.innerHTML = `✅ 已切换到 <b>${data.provider}</b> / <code>${data.model}</code>`;
+      status.style.display = 'block';
+      setTimeout(() => {
+        hideLlmSettingsDialog();
+        showLlmSettingsDialog(); // 刷新
+      }, 1500);
+    } else {
+      throw new Error(data.detail || '保存失败');
+    }
+  } catch (e) {
+    status.className = 'llm-status error';
+    status.textContent = '❌ ' + e.message;
+    status.style.display = 'block';
+  }
+}
+
 function handleFileSelect(e) {
   const file = e.target.files[0];
   if (file) {
     uploadAndParsePdf(file);
+  }
+}
+
+function switchUploadTab(tab) {
+  document.querySelectorAll('.upload-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  document.getElementById('tabPdf').style.display = tab === 'pdf' ? 'block' : 'none';
+  document.getElementById('tabSvd').style.display = tab === 'svd' ? 'block' : 'none';
+  document.getElementById('uploadProgress').style.display = 'none';
+  document.getElementById('uploadResult').style.display = 'none';
+  _clearLogs();
+  _hideError();
+}
+
+function handleSvdFileSelect(e) {
+  const file = e.target.files[0];
+  if (file) {
+    uploadAndConvertSvd(file);
+  }
+}
+
+async function uploadAndConvertSvd(file) {
+  const formData = new FormData();
+  formData.append('file', file);
+
+  document.getElementById('uploadProgress').style.display = 'block';
+  document.getElementById('uploadResult').style.display = 'none';
+  _updateProgress(0, '上传中...', `文件: ${file.name}`);
+  _hideError();
+  _clearLogs();
+
+  try {
+    const resp = await fetch(`${API_BASE}/api/upload_svd`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.detail || '上传失败');
+    }
+    const uploadData = await resp.json();
+    _addLog(`✅ 文件上传成功: ${uploadData.filename}`);
+    _addLog(`📦 文件大小: ${Math.round(uploadData.file_size / 1024)} KB`);
+
+    _updateProgress(20, '解析中...', `文件类型: ${uploadData.file_type}`);
+    _addLog(`🔍 开始解析 SVD...`);
+
+    const convertResp = await fetch(`${API_BASE}/api/convert_svd`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        svd_path: uploadData.filepath,
+        use_llm: false,
+      }),
+    });
+    if (!convertResp.ok) {
+      const err = await convertResp.json();
+      throw new Error(err.detail || '转换失败');
+    }
+    const result = await convertResp.json();
+
+    _addLog(`✅ 解析完成!`);
+    _addLog(`🔧 芯片: ${result.device_name}`);
+    _addLog(`📦 外设: ${result.peripheral_count}`);
+    _addLog(`📝 寄存器: ${result.register_count}`);
+    _addLog(`🎯 位域: ${result.field_count}`);
+    _addLog(`📂 分组: ${result.group_count}`);
+
+    _updateProgress(100, '完成', 'SVD 解析完成');
+    parsedSvdData = result.svd_json;
+
+    setTimeout(() => {
+      document.getElementById('uploadProgress').style.display = 'none';
+      document.getElementById('uploadResult').style.display = 'block';
+      document.getElementById('resultStats').innerHTML = `
+        <div><strong>芯片:</strong> ${result.device_name}</div>
+        <div><strong>外设:</strong> ${result.peripheral_count}</div>
+        <div><strong>寄存器:</strong> ${result.register_count}</div>
+        <div><strong>位域:</strong> ${result.field_count}</div>
+      `;
+    }, 300);
+
+  } catch (e) {
+    console.error('SVD转换失败:', e);
+    _showError(e.message || '转换失败');
+    _updateProgress(0, '失败', e.message || '转换失败');
   }
 }
 

@@ -50,3 +50,16 @@ debug_server2.py
 
 # CMSIS-SVD data (third-party, too large for repo)
 cmsis-svd-data/
+
+# Log files
+*.log
+
+# Byte-compiled / optimized files
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+.Python
+
+# 其他
+报名文档.md
