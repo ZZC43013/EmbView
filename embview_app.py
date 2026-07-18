@@ -94,19 +94,15 @@ def main():
     print(f"  📂 工作目录: {Path.cwd()}")
     print()
 
-    # 启动后端服务器（使用 server.py 的入口）
-    import server  # 导入即注册处理器
-    from http.server import HTTPServer
-
-    httpd = HTTPServer((host, port), server.MyHandler)
-
-    # 等待服务器就绪
-    _wait_for_server('127.0.0.1', port, timeout=5)
+    # 启动 FastAPI 后端服务器
+    import uvicorn
+    from backend.fastapi_app import app
 
     url = f"http://localhost:{port}/frontend/index.html"
-    print(f"  ✅ 服务器已启动")
+    print(f"  ✅ FastAPI 服务器准备启动")
     print(f"  🌐 访问地址: {url}")
     print(f"  📋 API 文档: http://localhost:{port}/api/config")
+    print(f"  💬 AI对话: http://localhost:{port}/frontend/index.html (切换到「AI对话」tab)")
     print()
     print("  按 Ctrl+C 停止服务")
     print("=" * 60)
@@ -122,10 +118,9 @@ def main():
     threading.Thread(target=open_browser, daemon=True).start()
 
     try:
-        httpd.serve_forever()
+        uvicorn.run(app, host=host, port=port, log_level="info")
     except KeyboardInterrupt:
         print("\n  👋 正在关闭服务器...")
-        httpd.shutdown()
         print("  ✅ 已退出")
 
 

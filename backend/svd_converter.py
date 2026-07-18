@@ -25,11 +25,31 @@ from typing import Dict, List, Optional, Tuple, Any
 sys.path.insert(0, str(Path(__file__).parent / "extractors"))
 sys.path.insert(0, str(Path(__file__).parent / "llm"))
 
-from svd_json_schema import (
-    SvdJsonDocument, Device, Peripheral, Register, Field,
-    EnumeratedValue, Description, AddressBlock, Interrupt,
-    PeripheralGroup,
-)
+# 日志（懒导入）
+_log = None
+def _get_log():
+    global _log
+    if _log is None:
+        try:
+            from logger import get_logger
+            _log = get_logger('pdf', 'svd_converter')
+        except Exception:
+            import logging
+            _log = logging.getLogger('embview.pdf.svd_converter')
+    return _log
+
+try:
+    from extractors.svd_json_schema import (
+        SvdJsonDocument, Device, Peripheral, Register, Field,
+        EnumeratedValue, Description, AddressBlock, Interrupt,
+        PeripheralGroup,
+    )
+except ImportError:
+    from svd_json_schema import (
+        SvdJsonDocument, Device, Peripheral, Register, Field,
+        EnumeratedValue, Description, AddressBlock, Interrupt,
+        PeripheralGroup,
+    )
 
 
 # ========== 工具函数 ==========
@@ -47,9 +67,13 @@ def hex_to_int(value) -> Optional[int]:
 
 
 def parse_bit_range(bit_range: Optional[str]) -> Tuple[Optional[int], Optional[int]]:
-    """解析 SVD bitRange 格式 [MSB:LSB] → (bit_offset, bit_width)"""
+    """解析 SVD bitRange 格式 [MSB:LSB] → (bit_offset, bit_width)
+
+    第一阶段：正则快速解析结构化数据。
+    """
     if not bit_range:
         return None, None
+    # 格式: [MSB:LSB]
     m = re.match(r'\[(\d+):(\d+)\]', bit_range.strip())
     if m:
         msb = int(m.group(1))
@@ -59,9 +83,14 @@ def parse_bit_range(bit_range: Optional[str]) -> Tuple[Optional[int], Optional[i
 
 
 def get_base_periph_name(name: str) -> str:
-    """提取外设基础名（去除实例编号），如 GPIOA → GPIO, USART2 → USART"""
-    m = re.match(r'^([A-Za-z]+?)(\d+)$', name)
-    if m:
+    """提取外设基础名（去除实例编号），如 GPIOA → GPIO, USART2 → USART
+
+    第一阶段：正则快速提取。
+    """
+    if not name:
+        return name
+    m = re.match(r'^(.*?)(\d+)$', name)
+    if m and m.group(1):
         return m.group(1)
     return name
 
@@ -81,7 +110,7 @@ GROUP_MAPPING = {
     'SysTick': 'System',
     'STK': 'System',
     'FLASH': 'System',
-    'DBGMCU': 'System',
+    'DBGMCU': 'Debug',
     'DMA': 'DMA',
     'DMAMUX': 'DMA',
     'TIM': 'Timer',
@@ -144,9 +173,20 @@ def get_group_from_name(name: str) -> str:
 # ========== SVD XML 解析 ==========
 
 def parse_svd_xml(svd_path: str) -> SvdJsonDocument:
-    """解析 SVD XML 文件为 SvdJsonDocument"""
-    tree = ET.parse(svd_path)
-    root = tree.getroot()
+    """解析 SVD XML 文件为 SvdJsonDocument（旧接口，保持兼容）"""
+    with open(svd_path, 'r', encoding='utf-8') as f:
+        xml_content = f.read()
+    return parse_svd_from_string(xml_content)
+
+
+def parse_svd_from_string(xml_content: str) -> SvdJsonDocument:
+    """从 SVD XML 字符串解析为 SvdJsonDocument（不依赖文件路径）"""
+    root = ET.fromstring(xml_content)
+    return _parse_svd_root(root)
+
+
+def _parse_svd_root(root: ET.Element) -> SvdJsonDocument:
+    """从 SVD XML 根元素解析（内部解析逻辑）"""
 
     # --- Device 级别 ---
     device = Device(
@@ -183,7 +223,14 @@ def parse_svd_xml(svd_path: str) -> SvdJsonDocument:
         if not p_name:
             continue
 
-        p_group = periph_elem.findtext('groupName') or get_group_from_name(p_name)
+        # V6.2 修复：对 groupName 也做前缀映射，避免厂商原始标签（如 "USART"）直接作为分组名
+        # 导致串口被分到独立分组而非 Connectivity
+        raw_group = periph_elem.findtext('groupName') or ''
+        mapped = get_group_from_name(raw_group) if raw_group else 'Other'
+        if mapped != 'Other':
+            p_group = mapped
+        else:
+            p_group = get_group_from_name(p_name)
         p_base = hex_to_int(periph_elem.findtext('baseAddress')) or 0
         p_desc_text = periph_elem.findtext('description', '')
         p_version = periph_elem.findtext('version', '1.0')
@@ -380,22 +427,31 @@ def translate_descriptions(
                 translated_count += 1
         except Exception as e:
             # 翻译失败不中断，跳过这批
-            print(f"  [警告] 批次 {i//batch_size} 翻译失败: {e}")
+            _get_log().warning("批次 %d 翻译失败: %s", i // batch_size, e, exc_info=True)
             continue
 
     return translated_count
 
 
 def _llm_batch_translate(llm, en_texts: List[str]) -> List[str]:
-    """调用 LLM 批量翻译"""
+    """调用 LLM 批量翻译
+
+    第二阶段：LLM 翻译。返回 JSON 格式以适配 chat_json 接口。
+    """
     numbered = '\n'.join(f'{i+1}. {t}' for i, t in enumerate(en_texts))
 
     system_prompt = "你是一个专业的嵌入式技术文档翻译助手。将英文技术描述翻译为简洁的中文。"
-    user_prompt = f"""请将以下嵌入式技术描述逐条翻译为中文，每行一条，保持编号格式，不要添加额外解释：
+    user_prompt = f"""请将以下嵌入式技术描述逐条翻译为中文。
 
 {numbered}
 
-请直接输出翻译结果，每行一条，格式为"编号. 中文翻译"。"""
+请以 JSON 格式输出结果，格式如下：
+{{"translations": ["中文翻译1", "中文翻译2", ...]}}
+
+注意：
+- translations 数组的长度必须与输入条数一致
+- 每个翻译项仅包含中文译文，不要包含编号或原文
+- 不要输出 JSON 以外的任何内容"""
 
     result = llm.chat_json(
         system_prompt=system_prompt,
@@ -403,19 +459,29 @@ def _llm_batch_translate(llm, en_texts: List[str]) -> List[str]:
         temperature=0.1,
     )
 
-    # 解析 LLM 返回
+    # 优先使用 JSON 结构化结果
     if isinstance(result, dict) and 'translations' in result:
-        return result['translations']
+        translations = result['translations']
+        if isinstance(translations, list) and len(translations) == len(en_texts):
+            return [str(t) for t in translations]
+        if isinstance(translations, list) and translations:
+            return [str(t) for t in translations][:len(en_texts)]
 
-    # 尝试解析纯文本
-    lines = str(result).strip().split('\n')
+    # 兜底：尝试解析纯文本（正则提取 "数字. 中文翻译" 格式）
+    text = str(result).strip()
+    lines = text.split('\n')
     zh_texts = []
+    pattern = re.compile(r'^\s*\d+\s*[.、]\s*(.+)$')
     for line in lines:
-        m = re.match(r'\d+\.\s*(.+)', line.strip())
+        stripped = line.strip()
+        if not stripped:
+            continue
+        m = pattern.match(stripped)
         if m:
             zh_texts.append(m.group(1).strip())
+        else:
+            zh_texts.append(stripped)
 
-    # 如果解析数量匹配就用，否则按行取
     if len(zh_texts) == len(en_texts):
         return zh_texts
     elif len(zh_texts) > 0:
@@ -488,7 +554,10 @@ def convert_svd_to_json(
         agent = SvdRelationAgent(llm=None)
         agent.analyze(doc)
 
-    # 保存
+    # 标记来源为 SVD 提取
+    doc.source = "svd"
+
+    # 保存：SVD 提取结果统一使用 .svd.json 扩展名
     if output_path is None:
         output_path = str(svd_path.with_suffix('.svd.json'))
     else:
@@ -528,7 +597,7 @@ def _create_llm(api_key: Optional[str] = None, base_url: Optional[str] = None):
             enable_cache=True,
         )
     except Exception as e:
-        print(f"  [警告] 创建 LLM 失败: {e}")
+        _get_log().error("创建 LLM 失败: %s", e, exc_info=True)
         return None
 
 

@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>寄存器可视化工具</title>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <style>
   /* ========== 主题变量（跟随系统） ========== */
   :root {
@@ -208,11 +210,43 @@
     border: 1px solid rgba(124,58,237,0.3);
     border-radius: 16px;
     padding: 28px;
-    width: 560px;
+    width: 620px;
     max-width: 90vw;
     max-height: 85vh;
     overflow-y: auto;
     box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+  /* 设置 Tab 导航 */
+  .settings-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+    padding-bottom: 0;
+  }
+  .settings-tab {
+    padding: 8px 14px;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: #94a3b8;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: all 0.2s;
+  }
+  .settings-tab:hover {
+    color: #e2e8f0;
+  }
+  .settings-tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+  .settings-panel {
+    display: none;
+  }
+  .settings-panel.active {
+    display: block;
   }
   .llm-settings-header {
     display: flex;
@@ -2102,6 +2136,788 @@
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
   ::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-hover); }
+
+  /* ========== 视图4: AI对话视图 ========== */
+  .view-chat {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+    flex-direction: column;
+    background: var(--bg-panel);
+    display: none;
+  }
+
+  /* ========== AI 对话视图：左右分栏 ========== */
+  .chat-split {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+    gap: 1px;
+    background: var(--border-color);
+  }
+  .chat-pdf-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-panel);
+    overflow: hidden;
+    min-width: 0;
+  }
+  .chat-pdf-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
+  }
+  .chat-pdf-title {
+    flex: 1;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chat-pdf-pageinfo {
+    font-size: 11px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    background: var(--bg-tertiary);
+    padding: 2px 8px;
+    border-radius: 4px;
+  }
+  .chat-pdf-body {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: auto;
+    padding: 12px;
+    background: var(--bg-primary);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    position: relative;
+  }
+  .chat-pdf-empty {
+    color: var(--text-faint);
+    font-size: 13px;
+    text-align: center;
+    padding: 80px 20px;
+  }
+  .chat-pdf-empty-icon {
+    font-size: 48px;
+    margin-bottom: 12px;
+  }
+  .chat-pdf-page {
+    position: relative;
+    border: 1px solid var(--border-color);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    background: white;
+    min-height: 800px;
+    min-width: 400px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .chat-pdf-page canvas {
+    display: block;
+    max-width: 100%;
+  }
+  .chat-pdf-page-loading {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-faint);
+    font-size: 12px;
+    pointer-events: none;
+  }
+  .chat-pdf-page-num {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    background: rgba(0,0,0,0.6);
+    color: white;
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    pointer-events: none;
+  }
+  .chat-pdf-page.highlight {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .chat-ai-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-panel);
+    overflow: hidden;
+    min-width: 0;
+  }
+
+  /* ========== Markdown 渲染样式 ========== */
+  .chat-answer {
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--text-primary);
+    word-break: break-word;
+  }
+  .chat-answer p { margin: 0 0 8px 0; }
+  .chat-answer p:last-child { margin-bottom: 0; }
+  .chat-answer h1, .chat-answer h2, .chat-answer h3,
+  .chat-answer h4, .chat-answer h5, .chat-answer h6 {
+    margin: 12px 0 6px 0;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.4;
+  }
+  .chat-answer h1 { font-size: 18px; }
+  .chat-answer h2 { font-size: 16px; }
+  .chat-answer h3 { font-size: 15px; }
+  .chat-answer h4 { font-size: 14px; }
+  .chat-answer ul, .chat-answer ol {
+    margin: 6px 0;
+    padding-left: 22px;
+  }
+  .chat-answer li { margin: 3px 0; }
+  .chat-answer code {
+    background: var(--bg-tertiary);
+    color: var(--accent);
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-family: 'Consolas', 'Monaco', monospace;
+    font-size: 12px;
+  }
+  .chat-answer pre {
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    padding: 10px 12px;
+    overflow-x: auto;
+    margin: 8px 0;
+  }
+  .chat-answer pre code {
+    background: transparent;
+    color: var(--text-primary);
+    padding: 0;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .chat-answer blockquote {
+    border-left: 3px solid var(--accent);
+    padding: 4px 12px;
+    margin: 8px 0;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    border-radius: 0 4px 4px 0;
+  }
+  .chat-answer table {
+    border-collapse: collapse;
+    margin: 8px 0;
+    font-size: 12px;
+    width: 100%;
+  }
+  .chat-answer th, .chat-answer td {
+    border: 1px solid var(--border-color);
+    padding: 5px 10px;
+    text-align: left;
+  }
+  .chat-answer th {
+    background: var(--bg-secondary);
+    font-weight: 600;
+  }
+  .chat-answer a {
+    color: var(--accent);
+    text-decoration: none;
+  }
+  .chat-answer a:hover { text-decoration: underline; }
+  .chat-answer hr {
+    border: none;
+    border-top: 1px solid var(--border-color);
+    margin: 12px 0;
+  }
+  .chat-answer .page-link {
+    color: var(--accent);
+    background: var(--bg-tertiary);
+    padding: 1px 6px;
+    border-radius: 3px;
+    cursor: pointer;
+    border: 1px solid var(--accent);
+    font-size: 11px;
+    display: inline-block;
+    margin: 0 2px;
+    transition: all 0.15s;
+  }
+  .chat-answer .page-link:hover {
+    background: var(--accent);
+    color: white;
+  }
+
+  .chat-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
+  }
+  .chat-toolbar-label {
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  #chatPdfSelector {
+    flex: 1;
+    max-width: 360px;
+    padding: 6px 10px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: 12px;
+    outline: none;
+    cursor: pointer;
+  }
+  #chatPdfSelector:focus { border-color: var(--accent); }
+  .chat-clear-btn {
+    padding: 6px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  .chat-clear-btn:hover {
+    background: var(--color-danger);
+    color: white;
+    border-color: var(--color-danger);
+  }
+
+  .chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .chat-empty {
+    text-align: center;
+    color: var(--text-faint);
+    font-size: 14px;
+    padding: 60px 20px;
+  }
+  .chat-empty-icon {
+    font-size: 48px;
+    margin-bottom: 12px;
+  }
+
+  .chat-msg {
+    display: flex;
+    flex-direction: column;
+    max-width: 80%;
+    word-wrap: break-word;
+  }
+  .chat-msg.user {
+    align-self: flex-end;
+    align-items: flex-end;
+  }
+  .chat-msg.assistant {
+    align-self: flex-start;
+    align-items: flex-start;
+  }
+
+  .chat-bubble {
+    padding: 10px 14px;
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .chat-msg.user .chat-bubble {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: white;
+    border-bottom-right-radius: 4px;
+  }
+  .chat-msg.assistant .chat-bubble {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    border-bottom-left-radius: 4px;
+    border: 1px solid var(--border-color);
+  }
+
+  .chat-thinking {
+    margin-top: 6px;
+    border: 1px dashed var(--border-color);
+    border-radius: 8px;
+    overflow: hidden;
+    font-size: 11px;
+    background: var(--bg-secondary);
+    width: 100%;
+    max-width: 560px;
+  }
+  .chat-thinking-header {
+    padding: 6px 10px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-muted);
+    user-select: none;
+    background: rgba(102,126,234,0.05);
+  }
+  .chat-thinking-header:hover { background: rgba(102,126,234,0.12); }
+  .chat-thinking-toggle {
+    font-size: 9px;
+    transition: transform 0.2s;
+  }
+  .chat-thinking.expanded .chat-thinking-toggle { transform: rotate(90deg); }
+  .chat-thinking-body {
+    display: none;
+    padding: 8px 10px;
+    color: var(--text-muted);
+    max-height: 240px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    line-height: 1.5;
+  }
+  .chat-thinking.expanded .chat-thinking-body { display: block; }
+  .chat-thinking-step {
+    margin-bottom: 6px;
+    padding-bottom: 6px;
+    border-bottom: 1px dotted var(--border-soft);
+  }
+  .chat-thinking-step:last-child {
+    border-bottom: none;
+    margin-bottom: 0;
+    padding-bottom: 0;
+  }
+  .chat-thinking-step-label {
+    font-weight: 600;
+    color: var(--accent);
+    margin-bottom: 2px;
+  }
+
+  .chat-answer {
+    margin-top: 6px;
+    padding: 10px 14px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    border-bottom-left-radius: 4px;
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    word-break: break-word;
+    width: 100%;
+    max-width: 560px;
+  }
+  .chat-answer .page-link {
+    color: var(--accent);
+    cursor: pointer;
+    text-decoration: underline;
+    font-weight: 600;
+  }
+  .chat-answer .page-link:hover { text-decoration: none; opacity: 0.8; }
+
+  .chat-confidence {
+    margin-top: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    width: 100%;
+    max-width: 560px;
+  }
+  .chat-confidence-label { color: var(--text-muted); }
+  .chat-confidence-bar {
+    flex: 1;
+    height: 6px;
+    background: var(--bg-secondary);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .chat-confidence-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.5s ease;
+  }
+  .chat-confidence-fill.high { background: linear-gradient(90deg, #43e97b, #38bdf8); }
+  .chat-confidence-fill.medium { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+  .chat-confidence-fill.low { background: linear-gradient(90deg, #f5576c, #f87171); }
+  .chat-confidence-value {
+    font-weight: 700;
+    font-family: "Consolas", monospace;
+    color: var(--text-primary);
+    min-width: 32px;
+  }
+  .chat-confidence-badge {
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 10px;
+    font-weight: 600;
+  }
+  .chat-confidence-badge.high { background: rgba(67,233,123,0.15); color: #4ade80; }
+  .chat-confidence-badge.medium { background: rgba(245,158,11,0.15); color: #fbbf24; }
+  .chat-confidence-badge.low { background: rgba(245,87,108,0.15); color: #f87171; }
+
+  .chat-verification {
+    margin-top: 6px;
+    padding: 8px 12px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    width: 100%;
+    max-width: 560px;
+  }
+  .chat-verification-row {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 4px;
+  }
+  .chat-verification-row:last-child { margin-bottom: 0; }
+  .chat-verification-label { color: var(--text-muted); }
+  .chat-verification-value { font-weight: 600; color: var(--text-primary); }
+  .chat-verification-value.verified { color: #4ade80; }
+  .chat-verification-value.unverified { color: #f87171; }
+  .chat-verification-value.cross { color: #38bdf8; }
+  .chat-verification-issues {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px dashed var(--border-soft);
+    color: #f59e0b;
+    font-size: 10px;
+  }
+
+  .chat-decompose {
+    margin-top: 6px;
+    padding: 8px 12px;
+    background: rgba(56,189,248,0.08);
+    border: 1px solid rgba(56,189,248,0.2);
+    border-radius: 8px;
+    font-size: 11px;
+    width: 100%;
+    max-width: 560px;
+  }
+  .chat-decompose-title {
+    color: #38bdf8;
+    font-weight: 600;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .chat-decompose-tasks {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .chat-decompose-task {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    background: rgba(15,23,42,0.5);
+    border-radius: 4px;
+  }
+  .chat-decompose-agent {
+    font-weight: 700;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 3px;
+    text-transform: uppercase;
+  }
+  .chat-decompose-agent.pdf { background: rgba(245,158,11,0.2); color: #fbbf24; }
+  .chat-decompose-agent.json { background: rgba(67,233,123,0.2); color: #4ade80; }
+  .chat-decompose-query { flex: 1; color: var(--text-primary); }
+  .chat-decompose-reason { font-size: 10px; color: var(--text-muted); }
+
+  .chat-specialist-call {
+    margin-top: 4px;
+    padding: 6px 10px;
+    background: rgba(124,58,237,0.08);
+    border-left: 3px solid #7c3aed;
+    border-radius: 0 6px 6px 0;
+    font-size: 11px;
+    color: var(--text-secondary);
+    width: 100%;
+    max-width: 560px;
+  }
+  .chat-specialist-call .agent-tag {
+    font-weight: 700;
+    text-transform: uppercase;
+    margin-right: 6px;
+  }
+  .chat-specialist-call .query-text { color: var(--text-primary); }
+
+  .chat-specialist-result {
+    margin-top: 4px;
+    padding: 6px 10px;
+    background: rgba(34,197,94,0.06);
+    border-left: 3px solid #22c55e;
+    border-radius: 0 6px 6px 0;
+    font-size: 11px;
+    color: var(--text-secondary);
+    width: 100%;
+    max-width: 560px;
+  }
+  .chat-specialist-result .score {
+    font-family: "Consolas", monospace;
+    color: #22c55e;
+    font-weight: 700;
+  }
+
+  .chat-sources {
+    margin-top: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 100%;
+    max-width: 560px;
+  }
+  .chat-source-card {
+    padding: 6px 10px;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .chat-source-card:hover {
+    border-color: var(--accent);
+    background: rgba(102,126,234,0.08);
+    color: var(--text-primary);
+  }
+  .chat-source-card-title {
+    font-weight: 600;
+  }
+  .source-page-jumps {
+    display: inline-flex;
+    gap: 3px;
+    margin-left: 4px;
+    flex-wrap: wrap;
+  }
+  .source-page-jump {
+    display: inline-block;
+    padding: 1px 6px;
+    background: rgba(102,126,234,0.12);
+    border: 1px solid rgba(102,126,234,0.35);
+    border-radius: 3px;
+    color: var(--accent);
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 10px;
+    line-height: 1.4;
+  }
+  .source-page-jump:hover {
+    background: rgba(102,126,234,0.28);
+    border-color: var(--accent);
+  }
+
+  .chat-loading-dots {
+    display: inline-flex;
+    gap: 3px;
+    align-items: center;
+  }
+  .chat-loading-dots span {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    animation: chatDotBlink 1.4s infinite both;
+  }
+  .chat-loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .chat-loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes chatDotBlink {
+    0%, 80%, 100% { opacity: 0.3; }
+    40% { opacity: 1; }
+  }
+
+  .chat-input-area {
+    display: flex;
+    gap: 10px;
+    padding: 14px 16px;
+    background: var(--bg-secondary);
+    border-top: 1px solid var(--border-color);
+    flex-shrink: 0;
+  }
+  #chatInput {
+    flex: 1;
+    padding: 10px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: 13px;
+    outline: none;
+    resize: none;
+    max-height: 120px;
+    font-family: inherit;
+  }
+  #chatInput:focus { border-color: var(--accent); }
+  #chatSendBtn {
+    padding: 0 22px;
+    border: none;
+    border-radius: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: white;
+    font-size: 13px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+  #chatSendBtn:hover { opacity: 0.9; }
+  #chatSendBtn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* ========== PDF查看器（全屏弹窗） ========== */
+  .pdf-viewer-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.6);
+    z-index: 2000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  .pdf-viewer-overlay.show { display: flex; }
+  .pdf-viewer-modal {
+    width: 90vw;
+    height: 90vh;
+    background: var(--bg-panel);
+    border-radius: 12px;
+    border: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+  .pdf-viewer-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-color);
+    flex-shrink: 0;
+  }
+  .pdf-viewer-title {
+    flex: 1;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pdf-viewer-pageinfo {
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .pdf-viewer-close {
+    width: 30px;
+    height: 30px;
+    border: none;
+    border-radius: 6px;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-size: 18px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+  }
+  .pdf-viewer-close:hover {
+    background: var(--color-danger);
+    color: white;
+  }
+  .pdf-viewer-body {
+    flex: 1;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+    background: var(--bg-primary);
+    gap: 8px;
+  }
+  #pdfCanvas {
+    border: 1px solid var(--border-color);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+    background: white;
+  }
+  .pdf-viewer-empty {
+    color: var(--text-faint);
+    font-size: 14px;
+    text-align: center;
+    padding: 60px 20px;
+  }
+  .pdf-viewer-footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 10px 16px;
+    background: var(--bg-secondary);
+    border-top: 1px solid var(--border-color);
+    flex-shrink: 0;
+  }
+  .pdf-nav-btn {
+    padding: 6px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .pdf-nav-btn:hover:not(:disabled) {
+    background: var(--accent);
+    color: white;
+    border-color: var(--accent);
+  }
+  .pdf-nav-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  #pdfPageInput {
+    width: 60px;
+    padding: 6px 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: 12px;
+    text-align: center;
+    outline: none;
+  }
+  #pdfPageInput:focus { border-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -2112,6 +2928,7 @@
       <button class="nav-btn active" data-view="peripheral">外设树视图</button>
       <button class="nav-btn" data-view="address">地址空间视图</button>
       <button class="nav-btn" data-view="pin">引脚视图</button>
+      <button class="nav-btn" data-view="chat">AI 对话</button>
     </div>
   </div>
   <div class="navbar-right">
@@ -2129,28 +2946,40 @@
       <button class="upload-dialog-close" onclick="hideUploadDialog()">×</button>
     </div>
     <div class="upload-tabs">
-      <button class="upload-tab active" data-tab="pdf" onclick="switchUploadTab('pdf')">📄 PDF 数据手册</button>
+      <button class="upload-tab active" data-tab="pdf" onclick="switchUploadTab('pdf')">📘 参考手册 RM</button>
+      <button class="upload-tab" data-tab="ds" onclick="switchUploadTab('ds')">📐 数据手册 DS</button>
       <button class="upload-tab" data-tab="svd" onclick="switchUploadTab('svd')">🔧 SVD 文件</button>
+    </div>
+    <!-- V6: 芯片名输入（用于归档到 data/chips/{chip}/） -->
+    <div class="upload-chip-input" style="padding:10px 16px;background:var(--bg-secondary);border-bottom:1px solid var(--border-color);display:flex;align-items:center;gap:10px;">
+      <label for="uploadChipName" style="font-size:12px;color:var(--text-secondary);font-weight:600;white-space:nowrap;">🏷️ 芯片名:</label>
+      <input type="text" id="uploadChipName" placeholder="留空则从文件名自动推断（如 STM32F103xx）"
+             style="flex:1;padding:6px 10px;border:1px solid var(--border-color);border-radius:4px;background:var(--bg-tertiary);color:var(--text-primary);font-size:12px;">
+      <span id="uploadChipHint" style="font-size:11px;color:var(--text-faint);">用于归档到 data/chips/{chip}/</span>
     </div>
     <div class="upload-tab-content" id="tabPdf">
       <div class="upload-mode-selector">
         <label>
-          <input type="radio" name="parseMode" value="regex" checked>
-          <span>⚡ 快速模式</span>
-          <span class="mode-desc">基于文本模式匹配，速度快</span>
-        </label>
-        <label>
-          <input type="radio" name="parseMode" value="llm">
+          <input type="radio" name="parseMode" value="llm" checked>
           <span>🧠 AI智能模式</span>
-          <span class="mode-desc">基于LLM解析，更精准</span>
+          <span class="mode-desc">基于LLM解析，自动提取中英文对照、修正寄存器位宽</span>
         </label>
       </div>
       <div class="upload-dropzone" id="uploadDropzone">
-        <div class="upload-icon">📄</div>
-        <div class="upload-title">拖拽 PDF 文件到这里</div>
+        <div class="upload-icon">📘</div>
+        <div class="upload-title">拖拽参考手册 PDF 到这里</div>
         <div class="upload-subtitle">或点击选择文件</div>
-        <div class="upload-formats">支持 .pdf 格式的芯片数据手册</div>
+        <div class="upload-formats">参考手册（RM）：寄存器、外设、GPIO 复用映射</div>
         <input type="file" id="uploadFileInput" accept=".pdf" style="display:none;" onchange="handleFileSelect(event)">
+      </div>
+    </div>
+    <div class="upload-tab-content" id="tabDs" style="display:none;">
+      <div class="upload-dropzone" id="uploadDropzoneDs">
+        <div class="upload-icon">📐</div>
+        <div class="upload-title">拖拽数据手册 PDF 到这里</div>
+        <div class="upload-subtitle">或点击选择文件</div>
+        <div class="upload-formats">数据手册（DS）：封装引脚、电气参数、机械尺寸</div>
+        <input type="file" id="uploadDsInput" accept=".pdf" style="display:none;" onchange="handleDsFileSelect(event)">
       </div>
     </div>
     <div class="upload-tab-content" id="tabSvd" style="display:none;">
@@ -2192,43 +3021,143 @@
   <div class="llm-settings-mask" onclick="hideLlmSettingsDialog()"></div>
   <div class="llm-settings-body">
     <div class="llm-settings-header">
-      <h3>⚙️ LLM API 服务设置</h3>
+      <h3>⚙️ API 设置中心</h3>
       <button class="llm-settings-close" onclick="hideLlmSettingsDialog()">×</button>
     </div>
 
-    <div class="llm-current-info" id="llmCurrentInfo">
-      加载中...
+    <!-- Tab 导航 -->
+    <div class="settings-tabs">
+      <button class="settings-tab active" data-tab="llm" onclick="switchSettingsTab('llm')">🤖 LLM</button>
+      <button class="settings-tab" data-tab="embedding" onclick="switchSettingsTab('embedding')">📐 嵌入</button>
+      <button class="settings-tab" data-tab="translation" onclick="switchSettingsTab('translation')">🌐 翻译</button>
+      <button class="settings-tab" data-tab="chips" onclick="switchSettingsTab('chips')">💾 文件管理</button>
     </div>
 
-    <div class="llm-form-group">
-      <label class="llm-form-label">选择 API 服务提供商</label>
-      <div id="llmProviderList">
-        <!-- 动态加载 -->
+    <!-- Tab: LLM -->
+    <div class="settings-panel active" id="settingsPanelLlm">
+      <div class="llm-current-info" id="llmCurrentInfo">加载中...</div>
+      <div class="llm-form-group">
+        <label class="llm-form-label">选择 LLM 服务提供商</label>
+        <div id="llmProviderList"></div>
+      </div>
+      <div class="llm-form-group">
+        <label class="llm-form-label" for="llmModelSelect">模型</label>
+        <select class="llm-form-select" id="llmModelSelect">
+          <option value="">(从提供商列表选择后自动加载)</option>
+        </select>
+        <div class="llm-form-hint">不同模型精度和价格不同，推荐 deepseek-chat / gpt-4o-mini / glm-4-flash</div>
+      </div>
+      <div class="llm-form-group" id="customModelGroup" style="display:none;">
+        <label class="llm-form-label" for="llmCustomModelInput">自定义模型名</label>
+        <input type="text" class="llm-form-input" id="llmCustomModelInput" placeholder="例如：deepseek-v3-0324 / gpt-4-turbo / o1-preview">
+        <div class="llm-form-hint">填写后将覆盖上方下拉选择的模型。留空则使用下拉选择的模型。支持任意 OpenAI 兼容接口的模型名</div>
+      </div>
+      <div class="llm-form-group" id="apiKeyGroup">
+        <label class="llm-form-label" for="llmApiKeyInput">API Key</label>
+        <input type="password" class="llm-form-input" id="llmApiKeyInput" placeholder="留空表示保持当前 Key 不变">
+        <div class="llm-form-hint">⚠️ 仅保存在本地 .env 文件，不会上传到任何服务器</div>
+      </div>
+      <div class="llm-form-group" id="baseUrlGroup" style="display:none;">
+        <label class="llm-form-label" for="llmBaseUrlInput">API Base URL</label>
+        <input type="text" class="llm-form-input" id="llmBaseUrlInput" placeholder="https://api.openai.com/v1">
+      </div>
+      <div class="llm-form-actions">
+        <button class="llm-btn llm-btn-primary" onclick="saveLlmSettings()">保存 LLM 设置</button>
       </div>
     </div>
 
-    <div class="llm-form-group">
-      <label class="llm-form-label" for="llmModelSelect">模型</label>
-      <select class="llm-form-select" id="llmModelSelect">
-        <option value="">(从提供商列表选择后自动加载)</option>
-      </select>
-      <div class="llm-form-hint">不同模型精度和价格不同，推荐 deepseek-chat / gpt-4o-mini / glm-4-flash</div>
+    <!-- Tab: 嵌入 -->
+    <div class="settings-panel" id="settingsPanelEmbedding">
+      <div class="llm-current-info" id="embedCurrentInfo">加载中...</div>
+      <div class="llm-form-group">
+        <label class="llm-form-label">嵌入模式</label>
+        <select class="llm-form-select" id="embedModeSelect" onchange="onEmbedModeChange()">
+          <option value="local">本地模型（推荐，无需 API Key）</option>
+          <option value="api">在线 API</option>
+        </select>
+      </div>
+      <div class="llm-form-group" id="embedLocalModelGroup">
+        <label class="llm-form-label" for="embedLocalModelSelect">本地嵌入模型</label>
+        <select class="llm-form-select" id="embedLocalModelSelect">
+          <option value="BAAI/bge-small-zh-v1.5">bge-small-zh-v1.5（512维，推荐）</option>
+          <option value="BAAI/bge-large-zh-v1.5">bge-large-zh-v1.5（1024维，精度高）</option>
+          <option value="BAAI/bge-m3">bge-m3（多语言，8192长度）</option>
+        </select>
+        <div class="llm-form-hint">本地运行，CUDA 加速，无需 API Key</div>
+      </div>
+      <div class="llm-form-group" id="embedProviderGroup" style="display:none;">
+        <label class="llm-form-label">选择嵌入 API 提供商</label>
+        <div id="embedProviderList"></div>
+      </div>
+      <div class="llm-form-group" id="embedApiKeyGroup" style="display:none;">
+        <label class="llm-form-label" for="embedApiKeyInput">API Key</label>
+        <input type="password" class="llm-form-input" id="embedApiKeyInput" placeholder="留空则复用 LLM 的 Key">
+        <label style="margin-top:6px;display:flex;align-items:center;gap:4px;font-size:12px;">
+          <input type="checkbox" id="embedReuseLlmKey" checked> 复用 LLM 的 API Key（推荐）
+        </label>
+      </div>
+      <div class="llm-form-actions">
+        <button class="llm-btn llm-btn-primary" onclick="saveEmbeddingSettings()">保存嵌入设置</button>
+      </div>
     </div>
 
-    <div class="llm-form-group" id="apiKeyGroup">
-      <label class="llm-form-label" for="llmApiKeyInput">API Key</label>
-      <input type="password" class="llm-form-input" id="llmApiKeyInput" placeholder="留空表示保持当前 Key 不变">
-      <div class="llm-form-hint">⚠️ 仅保存在本地 .env 文件，不会上传到任何服务器</div>
+    <!-- Tab: 翻译 -->
+    <div class="settings-panel" id="settingsPanelTranslation">
+      <div class="llm-current-info" id="transCurrentInfo">加载中...</div>
+      <div class="llm-form-group">
+        <label class="llm-form-label">翻译模式</label>
+        <select class="llm-form-select" id="transModeSelect" onchange="onTransModeChange()">
+          <option value="llm">复用 LLM（推荐，无需额外配置）</option>
+          <option value="local">本地离线翻译（Opus-MT，零 API 成本）</option>
+          <option value="api">独立翻译 API</option>
+        </select>
+      </div>
+      <div class="llm-form-group" id="transLocalGroup" style="display:none;">
+        <label class="llm-form-label">本地翻译模型</label>
+        <div id="transLocalStatus" style="font-size:13px;color:var(--text-dim);margin-bottom:8px;">加载中...</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="llm-btn llm-btn-secondary" style="padding:6px 12px;font-size:13px;" onclick="downloadLocalTransModel('en-zh')">下载 英→中 模型</button>
+          <button class="llm-btn llm-btn-secondary" style="padding:6px 12px;font-size:13px;" onclick="downloadLocalTransModel('zh-en')">下载 中→英 模型</button>
+          <button class="llm-btn llm-btn-secondary" style="padding:6px 12px;font-size:13px;" onclick="refreshLocalTransStatus()">刷新状态</button>
+        </div>
+        <div class="llm-form-hint" style="margin-top:6px;">基于 Helsinki-NLP/opus-mt，每个方向约 300MB。首次下载建议设置 HF_ENDPOINT=https://hf-mirror.com 加速。下载完成后完全离线可用，GPU 加速。</div>
+      </div>
+      <div class="llm-form-group" id="transProviderGroup" style="display:none;">
+        <label class="llm-form-label">选择翻译提供商</label>
+        <select class="llm-form-select" id="transProviderSelect" onchange="onTransProviderChange()">
+          <option value="baidu">百度翻译</option>
+          <option value="deepl">DeepL</option>
+          <option value="youdao">有道翻译</option>
+          <option value="tencent">腾讯翻译君</option>
+        </select>
+      </div>
+      <div class="llm-form-group" id="transApiKeyGroup" style="display:none;">
+        <label class="llm-form-label" for="transApiKeyInput">API Key / App ID</label>
+        <input type="password" class="llm-form-input" id="transApiKeyInput" placeholder="翻译 API 的 Key">
+      </div>
+      <div class="llm-form-group" id="transApiSecretGroup" style="display:none;">
+        <label class="llm-form-label" for="transApiSecretInput">API Secret</label>
+        <input type="password" class="llm-form-input" id="transApiSecretInput" placeholder="翻译 API 的密钥（百度/有道/腾讯需要）">
+      </div>
+      <div class="llm-form-group">
+        <label class="llm-form-label" for="transTargetLangInput">目标语言</label>
+        <select class="llm-form-select" id="transTargetLangInput">
+          <option value="zh">中文</option>
+          <option value="en">英文</option>
+          <option value="ja">日文</option>
+        </select>
+      </div>
+      <div class="llm-form-actions">
+        <button class="llm-btn llm-btn-primary" onclick="saveTranslationSettings()">保存翻译设置</button>
+      </div>
     </div>
 
-    <div class="llm-form-group" id="baseUrlGroup" style="display:none;">
-      <label class="llm-form-label" for="llmBaseUrlInput">API Base URL</label>
-      <input type="text" class="llm-form-input" id="llmBaseUrlInput" placeholder="https://api.openai.com/v1">
-    </div>
-
-    <div class="llm-form-actions">
-      <button class="llm-btn llm-btn-secondary" onclick="hideLlmSettingsDialog()">取消</button>
-      <button class="llm-btn llm-btn-primary" onclick="saveLlmSettings()">保存并应用</button>
+    <!-- Tab: 文件管理 -->
+    <div class="settings-panel" id="settingsPanelChips">
+      <div class="llm-current-info" id="chipsCurrentInfo">加载中...</div>
+      <div id="chipsListContainer" style="max-height:400px;overflow-y:auto;">
+        <!-- 动态渲染芯片列表 -->
+      </div>
     </div>
 
     <div class="llm-status" id="llmStatus" style="display:none;"></div>
@@ -2367,6 +3296,67 @@
       </div>
     </div>
   </div>
+
+  <!-- ========== 视图4: AI对话视图（左 PDF 右 AI 分栏） ========== -->
+  <div class="view-chat" id="viewChat">
+    <div class="chat-toolbar">
+      <span class="chat-toolbar-label">📄 数据手册:</span>
+      <select id="chatPdfSelector">
+        <option value="">加载中...</option>
+      </select>
+      <button class="chat-clear-btn" id="chatClearBtn">🗑️ 清空对话</button>
+    </div>
+    <div class="chat-split">
+      <!-- 左侧：PDF 连续滚动查看器 -->
+      <div class="chat-pdf-panel" id="chatPdfPanel">
+        <div class="chat-pdf-header">
+          <span class="chat-pdf-title" id="chatPdfTitle">未加载 PDF</span>
+          <span class="chat-pdf-pageinfo" id="chatPdfPageInfo">-</span>
+        </div>
+        <div class="chat-pdf-body" id="chatPdfBody">
+          <div class="chat-pdf-empty" id="chatPdfEmpty">
+            <div class="chat-pdf-empty-icon">📄</div>
+            <div>选择上方数据手册后，PDF 将在此显示</div>
+            <div style="font-size:12px;margin-top:8px;color:var(--text-dim);">支持滚动浏览，点击 AI 回答中的页码可跳转</div>
+          </div>
+        </div>
+      </div>
+      <!-- 右侧：AI 对话 -->
+      <div class="chat-ai-panel">
+        <div class="chat-messages" id="chatMessages">
+          <div class="chat-empty" id="chatEmpty">
+            <div class="chat-empty-icon">🤖</div>
+            <div>向 AI 助手提问关于芯片数据手册的问题</div>
+            <div style="font-size:12px;margin-top:8px;color:var(--text-dim);">例如：GPIOA 的基地址是多少？如何配置 USART1？</div>
+          </div>
+        </div>
+        <div class="chat-input-area">
+          <textarea id="chatInput" placeholder="输入问题，回车发送（Shift+回车换行）..." rows="1"></textarea>
+          <button id="chatSendBtn">发送</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PDF查看器弹窗 -->
+<div class="pdf-viewer-overlay" id="pdfViewerOverlay">
+  <div class="pdf-viewer-modal">
+    <div class="pdf-viewer-header">
+      <span class="pdf-viewer-title" id="pdfViewerTitle">PDF 查看</span>
+      <span class="pdf-viewer-pageinfo" id="pdfViewerPageInfo">- / -</span>
+      <button class="pdf-viewer-close" id="pdfViewerClose">×</button>
+    </div>
+    <div class="pdf-viewer-body" id="pdfViewerBody">
+      <div class="pdf-viewer-empty" id="pdfViewerEmpty">暂无PDF加载</div>
+      <canvas id="pdfCanvas" style="display:none;"></canvas>
+    </div>
+    <div class="pdf-viewer-footer">
+      <button class="pdf-nav-btn" id="pdfPrevBtn">⬅ 上一页</button>
+      <input type="number" id="pdfPageInput" min="1" value="1">
+      <button class="pdf-nav-btn" id="pdfNextBtn">下一页 ➡</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -2381,11 +3371,15 @@ let selectedPeriphName = null;
 let highlightedPeriphNames = [];
 let highlightedRegisters = [];
 let pinData = null;
+let electricalData = null;  // 电气参数数据（从 data/datasheets/ 加载）
 let selectedPinNum = null;
 let parsedSvdData = null;
 let uploadedPdfPath = null;
 let _currentTaskId = null;
 let _pollingInterval = null;
+// 任务状态：'idle'（空闲）| 'running'（运行中）| 'completed'（已完成）| 'failed'（失败）
+// 用于控制切换 tab / 关闭对话框时是否清空进度面板，避免运行中任务丢失 UI 状态
+let _taskStatus = 'idle';
 let _logsExpanded = false;
 let _lastLogCount = 0;
 let _pendingFile = null;
@@ -2449,20 +3443,89 @@ const GROUP_COLORS = {
   'Connectivity': { primary: '#fa709a', light: 'rgba(250,112,154,0.12)', border: '#fa709a' },
   'Memory':       { primary: '#f59e0b', light: 'rgba(245,158,11,0.12)', border: '#f59e0b' },
   'Watchdog':     { primary: '#f5576c', light: 'rgba(245,87,108,0.12)', border: '#f5576c' },
+  'DMA':          { primary: '#30cfd0', light: 'rgba(48,207,208,0.12)', border: '#30cfd0' },
+  'Core':         { primary: '#a8edea', light: 'rgba(168,237,234,0.12)', border: '#a8edea' },
+  'Debug':        { primary: '#c79081', light: 'rgba(199,144,129,0.12)', border: '#c79081' },
   'Other':        { primary: '#888888', light: 'rgba(136,136,136,0.12)', border: '#888888' },
 };
+
+// V6.2 修复：外设分组规范化映射
+// 把各种变体（USART/UART/DMA/Debug/Core 等）映射到规范分组名
+// 防止 SVD 厂商标签或 LLM 自由生成导致串口等外设被分到独立分组
+const GROUP_NORMALIZE_MAP = {
+  'USART': 'Connectivity', 'UART': 'Connectivity', 'SPI': 'Connectivity',
+  'I2C': 'Connectivity', 'I2S': 'Connectivity', 'CAN': 'Connectivity',
+  'USB': 'Connectivity', 'ETH': 'Connectivity', 'SDIO': 'Connectivity',
+  'QUADSPI': 'Connectivity', 'FSMC': 'Memory', 'FMC': 'Memory',
+  'DMAMUX': 'DMA', 'FPU': 'Core', 'MPU': 'Core',
+  'SYSCFG': 'System', 'SysTick': 'System', 'STK': 'System',
+  'AFIO': 'GPIO', 'EXTI': 'GPIO',
+  'RTC': 'Timer', 'IWDG': 'Watchdog', 'WWDG': 'Watchdog',
+  'COMP': 'Analog', 'OPAMP': 'Analog', 'DAC': 'Analog',
+  'DBGMCU': 'Debug',
+};
+
+function normalizeGroup(group, periphName) {
+  // 1. 先尝试按外设名前缀映射
+  if (periphName) {
+    const upper = periphName.toUpperCase();
+    for (const [prefix, norm] of Object.entries(GROUP_NORMALIZE_MAP)) {
+      if (upper.startsWith(prefix)) return norm;
+    }
+  }
+  // 2. 再尝试按 group 名本身映射
+  if (group) {
+    const upper = group.toUpperCase();
+    if (GROUP_NORMALIZE_MAP[upper]) return GROUP_NORMALIZE_MAP[upper];
+    for (const [prefix, norm] of Object.entries(GROUP_NORMALIZE_MAP)) {
+      if (upper.startsWith(prefix)) return norm;
+    }
+    // 已是规范名
+    if (GROUP_COLORS[group]) return group;
+  }
+  return group || 'Other';
+}
 
 function getGroupColor(group) {
   return GROUP_COLORS[group] || GROUP_COLORS['Other'];
 }
 
 // ========== 芯片文件列表 ==========
-const CHIP_FILES = [
-  { name: 'STM32F10xxx (提取)', path: '../data/samples/stm32f10xxx.json', pins: '../data/samples/stm32f103c8t6_pins.json' },
-  { name: 'STM32F103C8 (示例)', path: '../data/samples/stm32f103c8.json', pins: '../data/samples/stm32f103c8t6_pins.json' },
-  { name: 'STM32F103xx (SVD)', path: '../data/samples/stm32f103xx_svd.json', pins: '../data/samples/stm32f103c8t6_pins.json' },
-  { name: 'STM32F10xxx (SVD JSON)', path: '../data/samples/stm32f10xxx.svd.json', pins: '../data/samples/stm32f103c8t6_pins.json' },
+// 启动时从 /api/samples 动态加载，以下为兜底默认列表
+// 命名约定：PDF 提取 → {chip}.json；SVD 提取 → {chip}.svd.json
+let chipFiles = [
+  { name: 'STM32F103xx [SVD]', path: '../data/samples/STM32F103xx.svd.json', source: 'svd' },
 ];
+
+// 从后端拉取 data/samples/ 下的芯片文件列表，刷新下拉框
+async function loadChipFileList(selectPath) {
+  try {
+    const resp = await fetch(`${API_BASE}/api/samples`);
+    if (!resp.ok) return;
+    const data = await resp.json();
+    if (data.files && data.files.length > 0) {
+      chipFiles = data.files;
+    }
+  } catch (e) {
+    console.log('加载芯片列表失败，使用默认列表', e);
+    return;
+  }
+  const selector = document.getElementById('chipSelector');
+  if (!selector) return;
+  const prev = selectPath || selector.value;
+  selector.innerHTML = '';
+  chipFiles.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c.path;
+    opt.textContent = c.name;
+    // V6: 存储干净的芯片型号（无 [PDF]/[SVD] 后缀），供 chat 请求使用
+    opt.dataset.chipName = c.chip_name || c.name.replace(/\s*\[(PDF|SVD|DS)\]\s*$/i, '').replace(/\s*\(上传[^)]*\)\s*$/, '').trim();
+    selector.appendChild(opt);
+  });
+  if (prev && chipFiles.some(c => c.path === prev)) {
+    selector.value = prev;
+  }
+}
 
 // ========== 引脚类型颜色 ==========
 const PIN_TYPE_COLORS = {
@@ -2484,42 +3547,135 @@ const PIN_TYPE_LABELS = {
 // ========== 加载数据 ==========
 async function loadChipData(jsonPath) {
   const selector = document.getElementById('chipSelector');
-  if (selector.options.length === 0) {
-    CHIP_FILES.forEach((c, i) => {
-      const opt = document.createElement('option');
-      opt.value = c.path;
-      opt.textContent = c.name;
-      selector.appendChild(opt);
-    });
-  }
   if (jsonPath) selector.value = jsonPath;
 
+  const targetPath = jsonPath || selector.value || chipFiles[0].path;
   try {
-    const resp = await fetch(jsonPath || CHIP_FILES[0].path);
-    chipData = await resp.json();
-    chipData = adaptSvdJsonToOldFormat(chipData);
+    const resp = await fetch(targetPath);
+    const rawData = await resp.json();
+    chipData = adaptSvdJsonToOldFormat(rawData);
     postProcessChipData();
-    // 同时加载引脚数据
-    const chipFile = CHIP_FILES.find(c => c.path === (jsonPath || CHIP_FILES[0].path));
-    if (chipFile && chipFile.pins) {
-      try {
-        const pinResp = await fetch(chipFile.pins);
-        pinData = await pinResp.json();
-      } catch (e) {
-        console.log('引脚数据加载失败', e);
-        pinData = null;
+    // 从主配置文件中读取引脚数据（优先用内嵌 packages，其次回退到独立 _pins.json）
+    pinData = extractPinData(rawData);
+
+    // 若主 JSON 无引脚数据，尝试从 data/datasheets/ 加载 DS 提取的引脚数据
+    if (!pinData) {
+      const chipFile = chipFiles.find(c => c.path === targetPath);
+      if (chipFile) {
+        // 优先：/api/samples 返回的 datasheet_pins 路径（指向 data/datasheets/）
+        if (chipFile.datasheet_pins) {
+          try {
+            const pinResp = await fetch(chipFile.datasheet_pins);
+            const dsPinsData = await pinResp.json();
+            pinData = extractPinDataFromDs(dsPinsData);
+            console.log('从 data/datasheets/ 加载引脚数据成功');
+          } catch (e) {
+            console.log('DS 引脚数据加载失败', e);
+          }
+        }
+        // 回退：samples 下的独立 _pins.json（兼容旧格式）
+        if (!pinData && chipFile.pins) {
+          try {
+            const pinResp = await fetch(chipFile.pins);
+            pinData = await pinResp.json();
+          } catch (e) {
+            console.log('引脚数据加载失败', e);
+          }
+        }
       }
     }
+
+    // 加载电气参数数据（从 data/datasheets/）
+    electricalData = null;
+    const chipFile2 = chipFiles.find(c => c.path === targetPath);
+    if (chipFile2 && chipFile2.datasheet_electrical) {
+      try {
+        const elecResp = await fetch(chipFile2.datasheet_electrical);
+        electricalData = await elecResp.json();
+        console.log('电气参数数据加载成功:', Object.keys(electricalData.categories || {}).length, '个分类');
+      } catch (e) {
+        console.log('电气参数数据加载失败', e);
+      }
+    }
+
     initApp();
+
+    // V6: 芯片切换后刷新 AI 对话视图的 PDF 列表（联动）
+    if (typeof loadChatPdfList === 'function') {
+      loadChatPdfList();
+    }
   } catch (e) {
     console.log('fetch失败，等待内联数据...');
   }
 }
 
-function initWithData(data) {
-  chipData = adaptSvdJsonToOldFormat(data);
-  postProcessChipData();
-  initApp();
+// 从 DS pins.json 提取引脚数据（多封装，取第一个有引脚的封装）
+function extractPinDataFromDs(dsPinsJson) {
+  if (!dsPinsJson || !dsPinsJson.packages || dsPinsJson.packages.length === 0) return null;
+  // 选择引脚数最多的封装作为默认显示
+  let bestPkg = null;
+  let maxPins = 0;
+  for (const pkg of dsPinsJson.packages) {
+    if (pkg.pins && pkg.pins.length > maxPins) {
+      maxPins = pkg.pins.length;
+      bestPkg = pkg;
+    }
+  }
+  if (!bestPkg || !bestPkg.pins || bestPkg.pins.length === 0) return null;
+
+  // 保留所有封装信息，供前端切换
+  const allPackages = dsPinsJson.packages.map(pkg => ({
+    name: pkg.name,
+    package_type: pkg.package_type || pkg.name || '',
+    pin_count: pkg.pin_count || (pkg.pins ? pkg.pins.length : 0),
+    pins: (pkg.pins || []).map(p => ({
+      number: p.number,
+      name: p.name,
+      type: p.pin_type || p.type || 'gpio',
+      port: p.port || '',
+      bit_position: p.bit_position,
+      analog_channel: p.analog_channel || '',
+      description: (p.description && (p.description.zh || p.description.en)) || '',
+      functions: (p.alternate_functions || []).map(af => ({
+        name: af.name,
+        peripheral: af.peripheral,
+        function_num: af.function_num,
+        description: (af.description && (af.description.zh || af.description.en)) || '',
+      })),
+      merge_status: p.merge_status || '',
+    })),
+  }));
+
+  const pins = allPackages[0].pins;  // 默认显示第一个
+  return {
+    package_type: bestPkg.package_type || bestPkg.name || '',
+    pin_count: bestPkg.pin_count || pins.length,
+    pins: pins,
+    all_packages: allPackages,  // 多封装数据，供前端切换
+  };
+}
+
+function extractPinData(svdJson) {
+  if (!svdJson || !svdJson.packages || svdJson.packages.length === 0) return null;
+  const pkg = svdJson.packages[0];
+  if (!pkg.pins || pkg.pins.length === 0) return null;
+  const pins = pkg.pins.map(p => ({
+    number: p.number,
+    name: p.name,
+    type: p.pin_type || p.type || 'gpio',
+    port: p.port || '',
+    description: (p.description && (p.description.zh || p.description.en)) || '',
+    functions: (p.alternate_functions || []).map(af => ({
+      name: af.name,
+      peripheral: af.peripheral,
+      description: (af.description && (af.description.zh || af.description.en)) || '',
+    })),
+  }));
+  return {
+    package_type: pkg.package_type || pkg.name || '',
+    pin_count: pkg.pin_count || pins.length,
+    pins: pins,
+  };
 }
 
 // ========== SVD JSON 格式适配层 ==========
@@ -2536,6 +3692,7 @@ function adaptSvdJsonToOldFormat(data) {
       family: data.device.family || '',
       series: data.device.series || '',
       core: data.device.core || '',
+      width: data.device.width || 32,  // MCU数据总线位宽，作为寄存器默认位宽
       description: data.device.description ? 
         (data.device.description.zh || data.device.description.en || '') : ''
     },
@@ -2544,13 +3701,16 @@ function adaptSvdJsonToOldFormat(data) {
     metadata: {}
   };
 
+  // MCU默认位宽（位），寄存器size缺失时使用
+  const defaultRegSize = data.device.width || 32;
+
   data.peripherals.forEach(p => {
     const oldPeriph = {
       name: p.name,
       base_address: p.base_address || 0,
       description: p.description ? 
         (p.description.zh || p.description.en || '') : '',
-      group: p.group_name || 'Other',
+      group: normalizeGroup(p.group_name || 'Other', p.name),
       registers: []
     };
 
@@ -2564,7 +3724,7 @@ function adaptSvdJsonToOldFormat(data) {
                 r.access === 'read-only' ? 'RO' :
                 r.access === 'write-only' ? 'WO' : 'RW',
         reset_value: r.reset_value,
-        width: r.size || 32,
+        width: r.size || defaultRegSize,  // size已是位宽（CMSIS-SVD标准）；缺失时用MCU默认位宽
         bitfields: []
       };
 
@@ -2764,9 +3924,26 @@ function initViewSwitch() {
       document.getElementById('viewPeripheral').style.display = currentView === 'peripheral' ? 'flex' : 'none';
       document.getElementById('viewAddress').style.display = currentView === 'address' ? 'flex' : 'none';
       document.getElementById('viewPin').style.display = currentView === 'pin' ? 'flex' : 'none';
+      document.getElementById('viewChat').style.display = currentView === 'chat' ? 'flex' : 'none';
 
       if (currentView === 'peripheral') {
         if (bitfieldChart) bitfieldChart.resize();
+      }
+      // 切换到 AI 对话视图时，手动触发 PDF 页面渲染
+      //（IntersectionObserver 在视图隐藏时不会触发）
+      if (currentView === 'chat') {
+        // V6.2 修复：若 PDF 未加载（初始加载失败或异步未完成），先加载 PDF
+        if (!_chatPdfDoc) {
+          const sel = document.getElementById('chatPdfSelector');
+          if (sel && sel.value) {
+            console.log('[ChatPDF] 视图切换时 PDF 未加载，重新加载:', sel.value);
+            loadChatPdf(sel.value).then(() => {
+              setTimeout(() => triggerChatPdfRender(), 100);
+            }).catch(err => console.error('[ChatPDF] 重新加载失败:', err));
+            return;
+          }
+        }
+        setTimeout(() => triggerChatPdfRender(), 100);
       }
     });
   });
@@ -3234,6 +4411,8 @@ function renderAddressTable() {
       document.querySelector('.nav-btn[data-view="peripheral"]').classList.add('active');
       document.getElementById('viewPeripheral').style.display = 'flex';
       document.getElementById('viewAddress').style.display = 'none';
+      document.getElementById('viewPin').style.display = 'none';
+      document.getElementById('viewChat').style.display = 'none';
     });
   });
 
@@ -3907,13 +5086,15 @@ function renderPinView() {
 
   if (!pinData || !pinData.pins || pinData.pins.length === 0) {
     titleEl.textContent = '无引脚数据';
-    wrapEl.innerHTML = '<div class="pin-detail-empty">当前芯片没有引脚数据<br>请加载包含 package 信息的芯片配置</div>';
+    wrapEl.innerHTML = '<div class="pin-detail-empty">当前芯片没有引脚数据<br><br>引脚数据需要从<strong>数据手册（DS）</strong>提取<br>请在上传对话框选择"📐 数据手册 DS"标签上传 PDF</div>';
     legendEl.innerHTML = '';
     return;
   }
 
   const chipName = (chipData.chip && chipData.chip.name) || '芯片';
-  titleEl.textContent = chipName + ' — ' + pinData.package_type + ' (' + pinData.pin_count + ' 引脚)';
+  // 显示数据来源标识（DS 提取的引脚数据带 all_packages 字段）
+  const sourceTag = pinData.all_packages ? ' [DS]' : '';
+  titleEl.textContent = chipName + ' — ' + pinData.package_type + ' (' + pinData.pin_count + ' 引脚)' + sourceTag;
 
   // 渲染图例
   const usedTypes = new Set(pinData.pins.map(p => p.type));
@@ -4087,6 +5268,7 @@ function renderPinDetail(pin) {
         document.getElementById('viewPeripheral').style.display = 'flex';
         document.getElementById('viewAddress').style.display = 'none';
         document.getElementById('viewPin').style.display = 'none';
+        document.getElementById('viewChat').style.display = 'none';
         selectPeripheral(matched);
       }
     });
@@ -4170,7 +5352,7 @@ function initAIHelper() {
 
 function loadPDFFiles() {
   const selector = document.getElementById('aiPdfSelector');
-  fetch('backend/pdf_list.json')
+  fetch('../backend/pdf_list.json')
     .then(resp => resp.json())
     .then(data => {
       if (!data.files || data.files.length === 0) {
@@ -4299,10 +5481,902 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
+// ========== AI对话 + PDF查看器 ==========
+
+// 设置 pdf.js worker
+if (typeof pdfjsLib !== 'undefined') {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+}
+
+// PDF查看器状态
+let _pdfViewerDoc = null;
+let _pdfViewerFilename = null;
+let _pdfViewerPage = 1;
+let _pdfViewerTotal = 0;
+let _pdfViewerRendering = false;
+let _pdfViewerPendingPage = null;
+
+// 初始化AI对话
+function initChat() {
+  const input = document.getElementById('chatInput');
+  const sendBtn = document.getElementById('chatSendBtn');
+  const clearBtn = document.getElementById('chatClearBtn');
+
+  sendBtn.addEventListener('click', sendChatMessage);
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendChatMessage();
+    }
+  });
+
+  // 自动调整输入框高度
+  input.addEventListener('input', () => {
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+  });
+
+  clearBtn.addEventListener('click', () => {
+    const messagesEl = document.getElementById('chatMessages');
+    messagesEl.innerHTML = '<div class="chat-empty" id="chatEmpty"><div class="chat-empty-icon">🤖</div><div>向 AI 助手提问关于芯片数据手册的问题</div><div style="font-size:12px;margin-top:8px;color:var(--text-dim);">例如：GPIOA 的基地址是多少？如何配置 USART1？</div></div>';
+  });
+
+  loadChatPdfList();
+
+  // 左侧 PDF 面板：选择器变化时加载 PDF
+  const chatPdfSelector = document.getElementById('chatPdfSelector');
+  if (chatPdfSelector) {
+    chatPdfSelector.addEventListener('change', (e) => {
+      loadChatPdf(e.target.value);
+    });
+  }
+
+  // 左侧 PDF 面板滚动时触发懒渲染（IntersectionObserver 的备份机制）
+  const chatPdfBody = document.getElementById('chatPdfBody');
+  if (chatPdfBody) {
+    let _chatPdfScrollTimer = null;
+    chatPdfBody.addEventListener('scroll', () => {
+      if (_chatPdfScrollTimer) clearTimeout(_chatPdfScrollTimer);
+      _chatPdfScrollTimer = setTimeout(() => triggerChatPdfRender(), 150);
+    });
+  }
+
+  // PDF查看器事件
+  document.getElementById('pdfViewerClose').addEventListener('click', closePdfViewer);
+  document.getElementById('pdfViewerOverlay').addEventListener('click', (e) => {
+    if (e.target.id === 'pdfViewerOverlay') closePdfViewer();
+  });
+  document.getElementById('pdfPrevBtn').addEventListener('click', () => {
+    if (_pdfViewerPage > 1) renderPdfPage(_pdfViewerPage - 1);
+  });
+  document.getElementById('pdfNextBtn').addEventListener('click', () => {
+    if (_pdfViewerPage < _pdfViewerTotal) renderPdfPage(_pdfViewerPage + 1);
+  });
+  document.getElementById('pdfPageInput').addEventListener('change', (e) => {
+    const p = parseInt(e.target.value);
+    if (p >= 1 && p <= _pdfViewerTotal) renderPdfPage(p);
+    else e.target.value = _pdfViewerPage;
+  });
+  document.addEventListener('keydown', (e) => {
+    const overlay = document.getElementById('pdfViewerOverlay');
+    if (!overlay.classList.contains('show')) return;
+    if (e.key === 'Escape') closePdfViewer();
+  });
+}
+
+// 加载PDF文件列表（V6：按当前选中芯片过滤，无选中则显示全部）
+function loadChatPdfList() {
+  const selector = document.getElementById('chatPdfSelector');
+
+  // V6: 获取当前选中的芯片名（用于联动过滤）
+  const chipSelector = document.getElementById('chipSelector');
+  const _selOpt = chipSelector && chipSelector.options[chipSelector.selectedIndex];
+  const currentChip = (_selOpt && _selOpt.dataset.chipName) || '';
+
+  fetch('/api/pdf_list')
+    .then(r => r.json())
+    .then(data => {
+      selector.innerHTML = '';
+      if (!data.files || data.files.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '暂无PDF文件';
+        selector.appendChild(opt);
+        return;
+      }
+
+      // V6: 按当前芯片过滤 PDF 列表
+      const filtered = currentChip
+        ? data.files.filter(f => f.chip_name === currentChip)
+        : data.files;
+
+      // 如果当前芯片没有 PDF，显示提示
+      if (filtered.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = currentChip ? `${currentChip} 暂无 PDF` : '暂无PDF文件';
+        selector.appendChild(opt);
+        // 清空左侧 PDF 面板
+        loadChatPdf('');
+        return;
+      }
+
+      filtered.forEach(f => {
+        const opt = document.createElement('option');
+        opt.value = f.filename;
+        opt.textContent = f.name;
+        // V6: 存储 chip_name 和 file_key 供后续使用
+        opt.dataset.chipName = f.chip_name || '';
+        opt.dataset.fileKey = f.file_key || '';
+        opt.dataset.type = f.type || '';
+        selector.appendChild(opt);
+      });
+
+      // 自动加载第一个 PDF 到左侧面板（独立调用，不影响列表加载状态）
+      if (filtered.length > 0 && filtered[0].filename) {
+        // 用 setTimeout 隔离，避免 loadChatPdf 的异常影响 .catch 链
+        setTimeout(() => loadChatPdf(filtered[0].filename), 0);
+      }
+    })
+    .catch((err) => {
+      console.error('[ChatPDF] PDF列表加载失败:', err);
+      selector.innerHTML = '';
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'PDF列表加载失败';
+      selector.appendChild(opt);
+    });
+}
+
+// 发送聊天消息（SSE流式）
+async function sendChatMessage() {
+  const input = document.getElementById('chatInput');
+  const message = input.value.trim();
+  if (!message) return;
+
+  const pdfSelector = document.getElementById('chatPdfSelector');
+  const pdfName = pdfSelector.value;
+  const chipSelector = document.getElementById('chipSelector');
+  // V6: 优先用 dataset.chipName（干净型号），回退到 textContent 清洗
+  const _selOpt = chipSelector.options[chipSelector.selectedIndex];
+  const chipName = (_selOpt && _selOpt.dataset.chipName) ||
+                   ((_selOpt && _selOpt.textContent) || '').replace(/\s*\[(PDF|SVD|DS)\]\s*$/i, '').replace(/\s*\(上传[^)]*\)\s*$/, '').trim();
+
+  input.value = '';
+  input.style.height = 'auto';
+
+  // 隐藏空状态
+  const emptyEl = document.getElementById('chatEmpty');
+  if (emptyEl) emptyEl.style.display = 'none';
+
+  // 添加用户消息
+  const userMsg = document.createElement('div');
+  userMsg.className = 'chat-msg user';
+  userMsg.innerHTML = `<div class="chat-bubble">${escapeHtml(message)}</div>`;
+  document.getElementById('chatMessages').appendChild(userMsg);
+
+  // 创建助手消息占位
+  const assistantState = createAssistantMessage();
+  const messagesEl = document.getElementById('chatMessages');
+  messagesEl.appendChild(assistantState.el);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+
+  // 禁用发送按钮
+  const sendBtn = document.getElementById('chatSendBtn');
+  sendBtn.disabled = true;
+
+  try {
+    const response = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: message,
+        chip_name: chipName,
+        pdf_name: pdfName
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error('请求失败: ' + response.status);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('data: ')) {
+          try {
+            const data = JSON.parse(trimmed.slice(6));
+            handleChatEvent(data, assistantState);
+          } catch (e) { /* 忽略解析错误 */ }
+        }
+      }
+    }
+
+    // 处理剩余buffer
+    const trimmed = buffer.trim();
+    if (trimmed.startsWith('data: ')) {
+      try {
+        const data = JSON.parse(trimmed.slice(6));
+        handleChatEvent(data, assistantState);
+      } catch (e) { /* 忽略 */ }
+    }
+  } catch (err) {
+    assistantState.showError(err.message);
+  } finally {
+    sendBtn.disabled = false;
+    assistantState.finalize();
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+}
+
+// 创建助手消息元素（含状态管理）
+function createAssistantMessage() {
+  const el = document.createElement('div');
+  el.className = 'chat-msg assistant';
+
+  // 加载气泡
+  const bubble = document.createElement('div');
+  bubble.className = 'chat-bubble';
+  bubble.innerHTML = '<span class="chat-loading-dots"><span></span><span></span><span></span></span>';
+  el.appendChild(bubble);
+
+  // 思考过程区（默认隐藏）
+  const thinking = document.createElement('div');
+  thinking.className = 'chat-thinking';
+  thinking.style.display = 'none';
+  thinking.innerHTML = `
+    <div class="chat-thinking-header">
+      <span class="chat-thinking-toggle">▶</span>
+      <span>🧠 思考过程</span>
+    </div>
+    <div class="chat-thinking-body"></div>
+  `;
+  el.appendChild(thinking);
+
+  // 思考区折叠/展开
+  thinking.querySelector('.chat-thinking-header').addEventListener('click', () => {
+    thinking.classList.toggle('expanded');
+  });
+
+  // 任务分解区（默认隐藏）
+  const decompose = document.createElement('div');
+  decompose.className = 'chat-decompose';
+  decompose.style.display = 'none';
+  el.appendChild(decompose);
+
+  // 专家调用区（默认隐藏）
+  const specialistArea = document.createElement('div');
+  specialistArea.className = 'chat-specialist-area';
+  specialistArea.style.display = 'none';
+  el.appendChild(specialistArea);
+
+  // 答案区（默认隐藏）
+  const answer = document.createElement('div');
+  answer.className = 'chat-answer';
+  answer.style.display = 'none';
+  el.appendChild(answer);
+
+  // 验证结果区（默认隐藏）
+  const verification = document.createElement('div');
+  verification.className = 'chat-verification';
+  verification.style.display = 'none';
+  el.appendChild(verification);
+
+  // 置信度区（默认隐藏）
+  const confidence = document.createElement('div');
+  confidence.className = 'chat-confidence';
+  confidence.style.display = 'none';
+  el.appendChild(confidence);
+
+  // 来源引用区（默认隐藏）
+  const sources = document.createElement('div');
+  sources.className = 'chat-sources';
+  sources.style.display = 'none';
+  el.appendChild(sources);
+
+  const state = {
+    el: el,
+    bubble: bubble,
+    thinking: thinking,
+    thinkingBody: thinking.querySelector('.chat-thinking-body'),
+    decompose: decompose,
+    specialistArea: specialistArea,
+    answer: answer,
+    verification: verification,
+    confidence: confidence,
+    sources: sources,
+    answerText: '',
+    hasAnswer: false,
+    thinkingSteps: 0,
+    _finalized: false,
+
+    addThinking(label, content) {
+      this.thinking.style.display = 'block';
+      const step = document.createElement('div');
+      step.className = 'chat-thinking-step';
+      step.innerHTML = `<div class="chat-thinking-step-label">${escapeHtml(label)}</div><div>${escapeHtml(content)}</div>`;
+      this.thinkingBody.appendChild(step);
+      this.thinkingSteps++;
+      this.thinkingBody.scrollTop = this.thinkingBody.scrollHeight;
+    },
+
+    appendAnswer(text) {
+      if (!this.hasAnswer) {
+        this.hasAnswer = true;
+        this.bubble.style.display = 'none';
+        this.answer.style.display = 'block';
+      }
+      this.answerText += text;
+      this.answer.innerHTML = renderAnswerText(this.answerText);
+      const messagesEl = document.getElementById('chatMessages');
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    },
+
+    showDecompose(tasks) {
+      this.decompose.style.display = 'block';
+      let html = '<div class="chat-decompose-title">🔍 任务分解</div>';
+      html += '<div class="chat-decompose-tasks">';
+      tasks.forEach(t => {
+        html += `<div class="chat-decompose-task">
+          <span class="chat-decompose-agent ${t.agent}">${t.agent.toUpperCase()}</span>
+          <span class="chat-decompose-query">${escapeHtml(t.query)}</span>
+          ${t.reason ? `<span class="chat-decompose-reason">${escapeHtml(t.reason)}</span>` : ''}
+        </div>`;
+      });
+      html += '</div>';
+      this.decompose.innerHTML = html;
+    },
+
+    addSpecialistCall(agent, query) {
+      this.specialistArea.style.display = 'block';
+      const callEl = document.createElement('div');
+      callEl.className = 'chat-specialist-call';
+      callEl.innerHTML = `<span class="agent-tag" style="color:${agent === 'pdf' ? '#fbbf24' : '#4ade80'}">${agent.toUpperCase()}</span>查询: <span class="query-text">${escapeHtml(query)}</span>`;
+      this.specialistArea.appendChild(callEl);
+    },
+
+    addSpecialistResult(agent, query, topScore) {
+      const resultEl = document.createElement('div');
+      resultEl.className = 'chat-specialist-result';
+      resultEl.innerHTML = `<span class="agent-tag" style="color:${agent === 'pdf' ? '#fbbf24' : '#4ade80'}">${agent.toUpperCase()}</span>返回: 相关度 <span class="score">${(topScore * 100).toFixed(0)}%</span>`;
+      this.specialistArea.appendChild(resultEl);
+    },
+
+    showVerification(data) {
+      this.verification.style.display = 'block';
+      const levelText = { high: '高', medium: '中', low: '低' }[data.level] || '中';
+      let html = `<div class="chat-verification-row">
+        <span class="chat-verification-label">验证断言:</span>
+        <span class="chat-verification-value verified">✓ ${data.verified_count}</span>
+        <span class="chat-verification-value unverified">✗ ${data.unverified_count}</span>
+      </div>`;
+      html += `<div class="chat-verification-row">
+        <span class="chat-verification-label">交叉验证:</span>
+        <span class="chat-verification-value cross">${data.cross_verified ? '✓ 通过' : '✗ 未通过'}</span>
+      </div>`;
+      if (data.issues && data.issues.length > 0) {
+        html += `<div class="chat-verification-issues">⚠️ ${data.issues.join('; ')}</div>`;
+      }
+      this.verification.innerHTML = html;
+    },
+
+    showConfidence(data) {
+      this.confidence.style.display = 'flex';
+      const levelText = { high: '高', medium: '中', low: '低' }[data.level] || '中';
+      this.confidence.innerHTML = `
+        <span class="chat-confidence-label">置信度</span>
+        <div class="chat-confidence-bar">
+          <div class="chat-confidence-fill ${data.level}" style="width: ${data.confidence * 100}%"></div>
+        </div>
+        <span class="chat-confidence-value">${(data.confidence * 100).toFixed(0)}%</span>
+        <span class="chat-confidence-badge ${data.level}">${levelText}</span>
+      `;
+    },
+
+    addSource(src) {
+      this.sources.style.display = 'flex';
+      const card = document.createElement('div');
+      card.className = 'chat-source-card';
+      if (src.title && src.page_start) {
+        const ps = src.page_start;
+        const pe = src.page_end || ps;
+        const pdfName = src.pdf_name || getCurrentChatPdfName();
+        const pageRange = (ps === pe) ? `第${ps}页` : `第${ps}-${pe}页`;
+        // 跨页章节生成多个页码跳转点，方便读者快速定位
+        const jumps = buildPageJumpPoints(ps, pe);
+        let jumpsHtml = '';
+        if (jumps.length > 1) {
+          jumpsHtml = ' <span class="source-page-jumps">' +
+            jumps.map(p => `<span class="source-page-jump" data-page="${p}">P${p}</span>`).join('') +
+            '</span>';
+        }
+        card.innerHTML = `📄 <span class="chat-source-card-title">${escapeHtml(src.title || '未命名')}</span> · ${pageRange}${jumpsHtml}`;
+        // 卡片整体点击跳首页（页码跳转点自行处理并阻止冒泡）
+        card.addEventListener('click', (e) => {
+          if (e.target.classList.contains('source-page-jump')) return;
+          openPdfViewer(pdfName, ps);
+        });
+        // 每个页码跳转点独立点击
+        card.querySelectorAll('.source-page-jump').forEach(el => {
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const p = parseInt(el.dataset.page, 10);
+            if (p >= 1) openPdfViewer(pdfName, p);
+          });
+        });
+      } else if (src.peripheral) {
+        const label = src.peripheral + (src.register ? '/' + src.register : '');
+        card.innerHTML = `📊 <span class="chat-source-card-title">${escapeHtml(label)}</span>`;
+      } else {
+        card.innerHTML = `📁 <span class="chat-source-card-title">${escapeHtml(src.type || '数据')}</span>`;
+      }
+      this.sources.appendChild(card);
+    },
+
+    showError(msg) {
+      this.bubble.style.display = 'none';
+      this.answer.style.display = 'block';
+      this.answer.innerHTML = `<span style="color:var(--color-danger);">❌ ${escapeHtml(msg)}</span>`;
+      this.hasAnswer = true;
+    },
+
+    finalize() {
+      if (this._finalized) return;
+      this._finalized = true;
+      if (!this.hasAnswer) {
+        this.bubble.style.display = 'none';
+        this.answer.style.display = 'block';
+        this.answer.innerHTML = '<span style="color:var(--text-muted);">（无返回内容）</span>';
+      }
+    }
+  };
+
+  return state;
+}
+
+// 处理SSE事件
+function handleChatEvent(data, state) {
+  switch (data.type) {
+    case 'thinking':
+      state.addThinking('思考', data.content || '');
+      break;
+    case 'tool_call':
+      try {
+        const tc = typeof data.content === 'string' ? JSON.parse(data.content) : data.content;
+        state.addThinking('🔧 调用工具: ' + (tc.tool || ''), tc.input || '');
+      } catch (e) {
+        state.addThinking('🔧 调用工具', String(data.content || ''));
+      }
+      break;
+    case 'tool_result':
+      state.addThinking('📋 工具返回', data.content || '');
+      break;
+    case 'decompose':
+      try {
+        const tasks = typeof data.content === 'string' ? JSON.parse(data.content) : data.content;
+        if (tasks.tasks && Array.isArray(tasks.tasks)) {
+          state.showDecompose(tasks.tasks);
+        }
+      } catch (e) { /* 忽略 */ }
+      break;
+    case 'specialist_call':
+      try {
+        const call = typeof data.content === 'string' ? JSON.parse(data.content) : data.content;
+        state.addSpecialistCall(call.agent || 'pdf', call.query || '');
+      } catch (e) { /* 忽略 */ }
+      break;
+    case 'specialist_result':
+      try {
+        const result = typeof data.content === 'string' ? JSON.parse(data.content) : data.content;
+        state.addSpecialistResult(result.agent || 'pdf', result.query || '', result.top_score || 0);
+      } catch (e) { /* 忽略 */ }
+      break;
+    case 'verify':
+      try {
+        const verify = typeof data.content === 'string' ? JSON.parse(data.content) : data.content;
+        state.showVerification(verify);
+        state.showConfidence({ confidence: verify.confidence || 0, level: verify.level || 'medium' });
+      } catch (e) { /* 忽略 */ }
+      break;
+    case 'answer':
+      state.appendAnswer(data.content || '');
+      break;
+    case 'source':
+      try {
+        const src = typeof data.content === 'string' ? JSON.parse(data.content) : data.content;
+        state.addSource(src);
+      } catch (e) { /* 忽略 */ }
+      break;
+    case 'done':
+      state.finalize();
+      break;
+  }
+}
+
+// 渲染答案文本（markdown 渲染 + 将 [第N页] [p.N] 转为可点击链接）
+function renderAnswerText(text) {
+  if (!text) return '';
+  // 使用 marked 渲染 markdown
+  let html;
+  try {
+    if (typeof marked !== 'undefined' && marked.parse) {
+      html = marked.parse(text, { breaks: true });
+    } else {
+      // marked 未加载，回退到纯文本
+      html = escapeHtml(text).replace(/\n/g, '<br>');
+    }
+  } catch (e) {
+    html = escapeHtml(text).replace(/\n/g, '<br>');
+  }
+  // 替换 [第N页] [p.N] [P.N] 为可点击链接（在 marked 输出的 HTML 上操作）
+  html = html.replace(/\[(?:第(\d+)页|[pP]\.(\d+))\]/g, (match, n1, n2) => {
+    const page = n1 || n2;
+    return `<span class="page-link" data-page="${page}" onclick="scrollChatPdfToPage(${page})">${match}</span>`;
+  });
+  return html;
+}
+
+// 获取当前聊天选中的PDF名
+function getCurrentChatPdfName() {
+  const selector = document.getElementById('chatPdfSelector');
+  return selector.value || '';
+}
+
+// ========== 左侧 PDF 连续滚动查看器（独立于弹窗查看器） ==========
+
+// 左侧 PDF 面板状态
+let _chatPdfDoc = null;
+let _chatPdfFilename = null;
+let _chatPdfTotalPages = 0;
+let _chatPdfPageDivs = [];           // 每页的容器 div
+let _chatPdfRenderedPages = new Set(); // 已渲染的页码集合
+let _chatPdfIntersectionObserver = null;
+const _CHAT_PDF_RENDER_SCALE = 1.3;
+
+// 加载 PDF 到左侧面板（连续滚动模式）
+async function loadChatPdf(filename) {
+  const bodyEl = document.getElementById('chatPdfBody');
+  const titleEl = document.getElementById('chatPdfTitle');
+  const pageInfoEl = document.getElementById('chatPdfPageInfo');
+
+  // V6.1 修复：同文件早退判断必须先于清理，否则切换芯片时若 PDF 列表首位相同
+  // 会进入早退分支，但 observer 已断开、_chatPdfPageDivs 已清空，导致页面卡在"待渲染"
+  if (filename && _chatPdfFilename === filename && _chatPdfDoc) {
+    return;
+  }
+
+  // 清理旧状态
+  if (_chatPdfIntersectionObserver) {
+    _chatPdfIntersectionObserver.disconnect();
+    _chatPdfIntersectionObserver = null;
+  }
+  _chatPdfRenderedPages.clear();
+  _chatPdfPageDivs = [];
+
+  if (!filename) {
+    _chatPdfDoc = null;
+    _chatPdfFilename = null;
+    _chatPdfTotalPages = 0;
+    bodyEl.innerHTML = '<div class="chat-pdf-empty"><div class="chat-pdf-empty-icon">📄</div><div>选择上方数据手册后，PDF 将在此显示</div><div style="font-size:12px;margin-top:8px;color:var(--text-dim);">支持滚动浏览，点击 AI 回答中的页码可跳转</div></div>';
+    titleEl.textContent = '未加载 PDF';
+    pageInfoEl.textContent = '-';
+    return;
+  }
+
+  titleEl.textContent = filename;
+  pageInfoEl.textContent = '加载中...';
+  bodyEl.innerHTML = '<div class="chat-pdf-empty"><div class="chat-pdf-empty-icon">⏳</div><div>正在加载 PDF...</div></div>';
+
+  try {
+    const res = await fetch('/api/pdf/' + encodeURIComponent(filename));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const arrayBuffer = await res.arrayBuffer();
+    _chatPdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    _chatPdfFilename = filename;
+    _chatPdfTotalPages = _chatPdfDoc.numPages;
+
+    pageInfoEl.textContent = `共 ${_chatPdfTotalPages} 页`;
+
+    // 创建所有页面的占位 div（懒渲染）
+    bodyEl.innerHTML = '';
+    for (let i = 1; i <= _chatPdfTotalPages; i++) {
+      const pageDiv = document.createElement('div');
+      pageDiv.className = 'chat-pdf-page';
+      pageDiv.dataset.pageNum = i;
+
+      const numLabel = document.createElement('div');
+      numLabel.className = 'chat-pdf-page-num';
+      numLabel.textContent = `第 ${i} 页`;
+      pageDiv.appendChild(numLabel);
+
+      const loadingEl = document.createElement('div');
+      loadingEl.className = 'chat-pdf-page-loading';
+      loadingEl.textContent = `第 ${i} 页 (待渲染)`;
+      pageDiv.appendChild(loadingEl);
+
+      const canvas = document.createElement('canvas');
+      pageDiv.appendChild(canvas);
+
+      bodyEl.appendChild(pageDiv);
+      _chatPdfPageDivs.push(pageDiv);
+    }
+
+    // 设置 IntersectionObserver 懒渲染：页面进入视口附近时自动渲染
+    _chatPdfIntersectionObserver = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          const pageNum = parseInt(entry.target.dataset.pageNum, 10);
+          if (!_chatPdfRenderedPages.has(pageNum)) {
+            renderChatPdfPage(pageNum);
+          }
+        }
+      });
+    }, { root: bodyEl, rootMargin: '300px 0px' });
+
+    _chatPdfPageDivs.forEach(div => _chatPdfIntersectionObserver.observe(div));
+
+    // V6.2 修复：无论视图是否可见，都强制渲染前 3 页
+    // 视图隐藏时 IntersectionObserver 不触发、triggerChatPdfRender 因 clientHeight===0 早退
+    // 强制渲染前几页可保证用户切换到 AI 对话视图时立即看到内容
+    const preRenderCount = Math.min(3, _chatPdfTotalPages);
+    for (let i = 1; i <= preRenderCount; i++) {
+      renderChatPdfPage(i);
+    }
+
+    // 如果视图当前可见，额外触发一次完整渲染（处理可见区域）
+    const viewChat = document.getElementById('viewChat');
+    if (viewChat && getComputedStyle(viewChat).display !== 'none') {
+      setTimeout(() => triggerChatPdfRender(), 50);
+    }
+
+  } catch (err) {
+    bodyEl.innerHTML = `<div class="chat-pdf-empty"><div class="chat-pdf-empty-icon">❌</div><div>PDF 加载失败: ${escapeHtml(err.message)}</div></div>`;
+    pageInfoEl.textContent = '-';
+    _chatPdfDoc = null;
+    _chatPdfFilename = null;
+  }
+}
+
+// 渲染左侧面板的单页到 canvas
+async function renderChatPdfPage(pageNum) {
+  if (!_chatPdfDoc || pageNum < 1 || pageNum > _chatPdfTotalPages) return;
+  if (_chatPdfRenderedPages.has(pageNum)) return;
+
+  _chatPdfRenderedPages.add(pageNum);
+
+  try {
+    const page = await _chatPdfDoc.getPage(pageNum);
+    const pageDiv = _chatPdfPageDivs[pageNum - 1];
+    if (!pageDiv) return;
+
+    const canvas = pageDiv.querySelector('canvas');
+    const loadingEl = pageDiv.querySelector('.chat-pdf-page-loading');
+    const ctx = canvas.getContext('2d');
+    const viewport = page.getViewport({ scale: _CHAT_PDF_RENDER_SCALE });
+    canvas.height = viewport.height;
+    canvas.width = viewport.width;
+    canvas.style.width = viewport.width + 'px';
+    canvas.style.height = viewport.height + 'px';
+
+    if (loadingEl) loadingEl.style.display = 'none';
+
+    await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+  } catch (err) {
+    console.error('[ChatPDF] 渲染第', pageNum, '页失败:', err);
+    _chatPdfRenderedPages.delete(pageNum); // 允许重试
+  }
+}
+
+// 手动触发可见页面的渲染（用于视图切换后 IntersectionObserver 未及时触发的场景）
+function triggerChatPdfRender() {
+  if (!_chatPdfDoc || _chatPdfPageDivs.length === 0) return;
+
+  const bodyEl = document.getElementById('chatPdfBody');
+  if (!bodyEl) return;
+
+  // V6.1 修复：视图隐藏时 clientHeight=0，跳过无效渲染
+  if (bodyEl.clientHeight === 0) return;
+
+  const containerTop = bodyEl.scrollTop - 300;
+  const containerBottom = bodyEl.scrollTop + bodyEl.clientHeight + 300;
+
+  // 渲染所有在可视区域内的页面
+  // V6.1 修复：CSS 已给 .chat-pdf-body 加 position:relative，offsetTop 相对容器，参考系一致
+  for (let i = 0; i < _chatPdfPageDivs.length; i++) {
+    const pageDiv = _chatPdfPageDivs[i];
+    const pageNum = i + 1;
+    if (_chatPdfRenderedPages.has(pageNum)) continue;
+
+    const divTop = pageDiv.offsetTop;
+    const divBottom = divTop + pageDiv.offsetHeight;
+
+    // 页面在可视区域附近，触发渲染
+    if (divBottom >= containerTop && divTop <= containerBottom) {
+      renderChatPdfPage(pageNum);
+    }
+  }
+}
+
+// 滚动左侧 PDF 到指定页（页码链接点击入口）
+async function scrollChatPdfToPage(pageNum) {
+  const currentPdf = getCurrentChatPdfName();
+  if (!currentPdf) {
+    alert('请先在顶部选择一个PDF文件');
+    return;
+  }
+
+  // 如果左侧面板尚未加载此 PDF，先加载
+  if (!_chatPdfDoc || _chatPdfFilename !== currentPdf) {
+    await loadChatPdf(currentPdf);
+  }
+
+  if (!_chatPdfDoc || pageNum < 1 || pageNum > _chatPdfTotalPages) {
+    // 页码超出范围，回退到弹窗查看器
+    openPdfViewer(currentPdf, pageNum);
+    return;
+  }
+
+  const pageDiv = _chatPdfPageDivs[pageNum - 1];
+  if (!pageDiv) return;
+
+  // 高亮目标页
+  _chatPdfPageDivs.forEach(d => d.classList.remove('highlight'));
+  pageDiv.classList.add('highlight');
+
+  // 确保该页被渲染（不等 IntersectionObserver，立即渲染）
+  if (!_chatPdfRenderedPages.has(pageNum)) {
+    renderChatPdfPage(pageNum);
+  }
+
+  // 滚动到目标页
+  pageDiv.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  // 更新页码信息
+  const pageInfoEl = document.getElementById('chatPdfPageInfo');
+  if (pageInfoEl) {
+    pageInfoEl.textContent = `第 ${pageNum} / ${_chatPdfTotalPages} 页`;
+  }
+
+  // 3秒后移除高亮
+  setTimeout(() => pageDiv.classList.remove('highlight'), 3000);
+}
+
+// ========== PDF查看器（弹窗，保留兼容） ==========
+
+// 生成交叉页码跳转点：跨页章节提供多个快速定位入口
+// - 1~3 页：列出全部页码
+// - 4 页以上：取首页、末页及 1/3、1/2、2/3 处的页码（去重升序）
+function buildPageJumpPoints(ps, pe) {
+  ps = parseInt(ps, 10) || 1;
+  pe = parseInt(pe, 10) || ps;
+  if (ps >= pe) return [ps];
+  const span = pe - ps + 1;
+  if (span <= 3) {
+    const arr = [];
+    for (let p = ps; p <= pe; p++) arr.push(p);
+    return arr;
+  }
+  const points = new Set([ps, pe]);
+  points.add(Math.round(ps + (pe - ps) / 3));
+  points.add(Math.round(ps + (pe - ps) / 2));
+  points.add(Math.round(ps + 2 * (pe - ps) / 3));
+  return Array.from(points).sort((a, b) => a - b);
+}
+
+async function openPdfViewer(filename, targetPage) {
+  if (!filename) {
+    alert('请先在顶部选择一个PDF文件');
+    return;
+  }
+
+  const overlay = document.getElementById('pdfViewerOverlay');
+  const titleEl = document.getElementById('pdfViewerTitle');
+  const emptyEl = document.getElementById('pdfViewerEmpty');
+  const canvas = document.getElementById('pdfCanvas');
+
+  overlay.classList.add('show');
+  titleEl.textContent = filename;
+  emptyEl.style.display = 'block';
+  emptyEl.textContent = '加载中...';
+  canvas.style.display = 'none';
+
+  // 如果是同一个文件，直接跳转
+  if (_pdfViewerFilename === filename && _pdfViewerDoc) {
+    renderPdfPage(targetPage || 1);
+    return;
+  }
+
+  // 加载新PDF
+  try {
+    const res = await fetch('/api/pdf/' + encodeURIComponent(filename));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const arrayBuffer = await res.arrayBuffer();
+    _pdfViewerDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    _pdfViewerFilename = filename;
+    _pdfViewerTotal = _pdfViewerDoc.numPages;
+    renderPdfPage(targetPage || 1);
+  } catch (err) {
+    emptyEl.style.display = 'block';
+    emptyEl.textContent = '❌ PDF加载失败: ' + err.message;
+    canvas.style.display = 'none';
+  }
+}
+
+async function renderPdfPage(pageNum) {
+  if (!_pdfViewerDoc) return;
+  if (pageNum < 1 || pageNum > _pdfViewerTotal) return;
+
+  // 如果正在渲染，记录待渲染页码
+  if (_pdfViewerRendering) {
+    _pdfViewerPendingPage = pageNum;
+    return;
+  }
+
+  _pdfViewerRendering = true;
+  _pdfViewerPage = pageNum;
+
+  const emptyEl = document.getElementById('pdfViewerEmpty');
+  const canvas = document.getElementById('pdfCanvas');
+  const pageInfo = document.getElementById('pdfViewerPageInfo');
+  const pageInput = document.getElementById('pdfPageInput');
+  const prevBtn = document.getElementById('pdfPrevBtn');
+  const nextBtn = document.getElementById('pdfNextBtn');
+
+  emptyEl.style.display = 'none';
+  canvas.style.display = 'block';
+  pageInfo.textContent = `${pageNum} / ${_pdfViewerTotal}`;
+  pageInput.value = pageNum;
+  pageInput.max = _pdfViewerTotal;
+  prevBtn.disabled = (pageNum <= 1);
+  nextBtn.disabled = (pageNum >= _pdfViewerTotal);
+
+  try {
+    const page = await _pdfViewerDoc.getPage(pageNum);
+    const ctx = canvas.getContext('2d');
+    const viewport = page.getViewport({ scale: 1.5 });
+    canvas.height = viewport.height;
+    canvas.width = viewport.width;
+    await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+  } catch (err) {
+    emptyEl.style.display = 'block';
+    emptyEl.textContent = '❌ 页面渲染失败: ' + err.message;
+    canvas.style.display = 'none';
+  } finally {
+    _pdfViewerRendering = false;
+    // 处理待渲染的页码
+    if (_pdfViewerPendingPage !== null) {
+      const pending = _pdfViewerPendingPage;
+      _pdfViewerPendingPage = null;
+      renderPdfPage(pending);
+    }
+  }
+}
+
+function closePdfViewer() {
+  const overlay = document.getElementById('pdfViewerOverlay');
+  overlay.classList.remove('show');
+}
+
 // ========== 启动 ==========
-loadChipData();
+(async () => {
+  await loadChipFileList();
+  loadChipData();
+})();
 initAIHelper();
 initUploadDialog();
+initChat();
 
 function initUploadDialog() {
   const dropzone = document.getElementById('uploadDropzone');
@@ -4364,16 +6438,26 @@ function initUploadDialog() {
 
 function showUploadDialog() {
   document.getElementById('uploadDialog').classList.add('show');
-  document.getElementById('uploadProgress').style.display = 'none';
-  document.getElementById('uploadResult').style.display = 'none';
-  switchUploadTab('pdf');
-  _clearLogs();
-  _hideError();
+  if (_taskStatus === 'idle') {
+    // 空闲状态：清空所有面板
+    document.getElementById('uploadProgress').style.display = 'none';
+    document.getElementById('uploadResult').style.display = 'none';
+    switchUploadTab('pdf');
+    _clearLogs();
+    _hideError();
+  } else if (_taskStatus === 'completed' || _taskStatus === 'failed') {
+    // 已完成/失败：恢复上传区域显示，让用户可以上传新文件
+    // 进度/结果面板保持当前状态（用户可以看到上次的结果或错误）
+    document.getElementById('uploadDropzone').style.display = '';
+    document.getElementById('uploadDropzoneDs').style.display = '';
+    document.getElementById('uploadDropzoneSvd').style.display = '';
+  }
+  // running 状态：不做任何操作，保持进度面板显示
 }
 
 function hideUploadDialog() {
   document.getElementById('uploadDialog').classList.remove('show');
-  _stopPolling();
+  // 不停止轮询：任务在后台继续运行，重新打开对话框时恢复进度显示
 }
 
 // ============================================================
@@ -4386,8 +6470,27 @@ let _selectedModel = '';
 async function showLlmSettingsDialog() {
   document.getElementById('llmSettingsDialog').classList.add('show');
   document.getElementById('llmStatus').style.display = 'none';
+  // 默认显示 LLM Tab
+  switchSettingsTab('llm');
+  // 并行加载所有 Tab 数据
+  loadLlmTab();
+  loadEmbeddingTab();
+  loadTranslationTab();
+  loadChipsTab();
+}
 
-  // 加载当前设置
+function switchSettingsTab(tab) {
+  document.querySelectorAll('.settings-tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.tab === tab);
+  });
+  document.querySelectorAll('.settings-panel').forEach(p => {
+    p.classList.toggle('active', p.id === 'settingsPanel' + tab.charAt(0).toUpperCase() + tab.slice(1));
+  });
+}
+
+async function loadLlmTab() {
+  // 加载当前 LLM 设置
+  let curModel = '';
   try {
     const cur = await fetch(`${API_BASE}/api/llm_settings`).then(r => r.json());
     document.getElementById('llmCurrentInfo').innerHTML = `
@@ -4396,20 +6499,291 @@ async function showLlmSettingsDialog() {
     `;
     _selectedProvider = cur.provider || 'deepseek';
     _selectedModel = cur.model || '';
+    curModel = cur.model || '';
   } catch (e) {
     document.getElementById('llmCurrentInfo').textContent = '加载当前配置失败: ' + e.message;
     _selectedProvider = 'deepseek';
   }
-
   // 加载提供商列表
   try {
     const data = await fetch(`${API_BASE}/api/providers`).then(r => r.json());
-    _llmProvidersCache = data.providers || [];
+    _llmProvidersCache = data.llm || data.providers || [];
     renderProviderList();
+    // renderProviderList 内部会调用 selectProvider，此时下拉框已填充预置模型
+    // 如果当前 model 不在预置列表中（或 provider 为 custom），回填到自定义输入框
+    const provider = _llmProvidersCache.find(p => p.id === _selectedProvider);
+    const presetModelIds = (provider && provider.models || []).map(m => m.id);
+    const customModelInput = document.getElementById('llmCustomModelInput');
+    if (curModel && !presetModelIds.includes(curModel)) {
+      customModelInput.value = curModel;
+    } else {
+      customModelInput.value = '';
+    }
   } catch (e) {
     document.getElementById('llmProviderList').innerHTML =
       `<div style="color:#f87171">加载提供商列表失败: ${e.message}</div>`;
   }
+}
+
+async function loadEmbeddingTab() {
+  try {
+    const cur = await fetch(`${API_BASE}/api/embedding_settings`).then(r => r.json());
+    document.getElementById('embedCurrentInfo').innerHTML = `
+      <div>📌 当前模式：<b>${cur.is_local ? '本地模型' : '在线 API'}</b> ${cur.available ? '✅ 可用' : '❌ 未配置'}</div>
+      <div style="margin-top:4px; opacity:0.8;">${cur.is_local ? '模型: <code>' + cur.local_model + '</code>' : '提供商: <code>' + cur.provider + '</code> / 模型: <code>' + cur.model + '</code>'}</div>
+    `;
+    document.getElementById('embedModeSelect').value = cur.mode;
+    document.getElementById('embedLocalModelSelect').value = cur.local_model;
+    document.getElementById('embedReuseLlmKey').checked = cur.reuse_llm_key;
+    onEmbedModeChange();
+  } catch (e) {
+    document.getElementById('embedCurrentInfo').textContent = '加载失败: ' + e.message;
+  }
+}
+
+function onEmbedModeChange() {
+  const mode = document.getElementById('embedModeSelect').value;
+  const isLocal = mode === 'local';
+  document.getElementById('embedLocalModelGroup').style.display = isLocal ? 'block' : 'none';
+  document.getElementById('embedProviderGroup').style.display = isLocal ? 'none' : 'block';
+  document.getElementById('embedApiKeyGroup').style.display = isLocal ? 'none' : 'block';
+  // API 模式下加载提供商列表
+  if (!isLocal) loadEmbeddingProviders();
+}
+
+async function loadEmbeddingProviders() {
+  try {
+    const data = await fetch(`${API_BASE}/api/providers`).then(r => r.json());
+    const providers = data.embedding || [];
+    const list = document.getElementById('embedProviderList');
+    list.innerHTML = providers.filter(p => !p.is_local).map(p => `
+      <div class="llm-provider-card" data-embed-provider="${p.id}" onclick="selectEmbedProvider('${p.id}')">
+        <div class="llm-provider-name">${p.name}</div>
+        <div class="llm-provider-notes">${p.notes || ''}</div>
+      </div>
+    `).join('');
+  } catch (e) {
+    console.error('loadEmbeddingProviders', e);
+  }
+}
+
+let _selectedEmbedProvider = 'openai';
+function selectEmbedProvider(id) {
+  _selectedEmbedProvider = id;
+  document.querySelectorAll('[data-embed-provider]').forEach(c => {
+    c.classList.toggle('selected', c.dataset.embedProvider === id);
+  });
+}
+
+async function saveEmbeddingSettings() {
+  const status = document.getElementById('llmStatus');
+  status.style.display = 'none';
+  const payload = {
+    mode: document.getElementById('embedModeSelect').value,
+    local_model: document.getElementById('embedLocalModelSelect').value,
+    local_device: 'auto',
+    provider: _selectedEmbedProvider,
+    api_key: document.getElementById('embedApiKeyInput').value.trim(),
+    base_url: '',
+    model: '',
+    reuse_llm_key: document.getElementById('embedReuseLlmKey').checked,
+  };
+  try {
+    const r = await fetch(`${API_BASE}/api/embedding_settings`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await r.json();
+    if (data.ok) {
+      status.className = 'llm-status success';
+      status.textContent = '✅ 嵌入设置已保存' + (data.available ? '，服务可用' : '，但服务未就绪');
+      status.style.display = 'block';
+      loadEmbeddingTab();
+    } else throw new Error(data.detail || '保存失败');
+  } catch (e) {
+    status.className = 'llm-status error';
+    status.textContent = '❌ ' + e.message;
+    status.style.display = 'block';
+  }
+}
+
+async function loadTranslationTab() {
+  try {
+    const cur = await fetch(`${API_BASE}/api/translation_settings`).then(r => r.json());
+    const modeLabel = cur.mode === 'llm' ? '复用 LLM' : (cur.mode === 'local' ? '本地离线' : '独立 API');
+    document.getElementById('transCurrentInfo').innerHTML = `
+      <div>📌 当前模式：<b>${modeLabel}</b> ${cur.available ? '✅ 可用' : '❌ 未配置'}</div>
+      <div style="margin-top:4px; opacity:0.8;">目标语言: <code>${cur.target_lang}</code></div>
+    `;
+    document.getElementById('transModeSelect').value = cur.mode;
+    document.getElementById('transProviderSelect').value = cur.provider;
+    document.getElementById('transTargetLangInput').value = cur.target_lang;
+    onTransModeChange();
+    // 本地模式时加载模型状态
+    if (cur.mode === 'local') {
+      refreshLocalTransStatus();
+    }
+  } catch (e) {
+    document.getElementById('transCurrentInfo').textContent = '加载失败: ' + e.message;
+  }
+}
+
+function onTransModeChange() {
+  const mode = document.getElementById('transModeSelect').value;
+  const isApi = mode === 'api';
+  const isLocal = mode === 'local';
+  document.getElementById('transProviderGroup').style.display = isApi ? 'block' : 'none';
+  document.getElementById('transLocalGroup').style.display = isLocal ? 'block' : 'none';
+  // 本地模式不需要 API Key/Secret
+  if (isLocal) {
+    document.getElementById('transApiKeyGroup').style.display = 'none';
+    document.getElementById('transApiSecretGroup').style.display = 'none';
+    refreshLocalTransStatus();
+  } else {
+    onTransProviderChange();
+  }
+}
+
+async function refreshLocalTransStatus() {
+  const statusEl = document.getElementById('transLocalStatus');
+  if (!statusEl) return;
+  statusEl.textContent = '查询中...';
+  try {
+    const data = await fetch(`${API_BASE}/api/translation/local_status`).then(r => r.json());
+    if (!data.available) {
+      statusEl.innerHTML = '❌ <b>依赖未就绪</b>：需要安装 transformers + torch';
+      return;
+    }
+    const models = data.models || {};
+    const lines = [];
+    for (const [dir, info] of Object.entries(models)) {
+      const icon = info.downloaded ? '✅' : '❌';
+      const label = dir === 'en->zh' ? '英→中' : '中→英';
+      lines.push(`${icon} ${label} (${info.model_name}) ${info.downloaded ? '已下载' : '未下载'}`);
+    }
+    statusEl.innerHTML = lines.join('<br>') || '无模型信息';
+  } catch (e) {
+    statusEl.textContent = '查询失败: ' + e.message;
+  }
+}
+
+async function downloadLocalTransModel(direction) {
+  const statusEl = document.getElementById('transLocalStatus');
+  if (!confirm(`确认下载 ${direction === 'en-zh' ? '英→中' : '中→英'} 翻译模型？约 300MB，首次下载需联网。`)) return;
+  statusEl.innerHTML = '⏳ 正在后台下载... 请稍后点击"刷新状态"查看进度';
+  try {
+    const r = await fetch(`${API_BASE}/api/translation/download_local_model?direction=${direction}`, {
+      method: 'POST',
+    });
+    const data = await r.json();
+    if (data.ok) {
+      statusEl.innerHTML = `⏳ ${data.message}<br>请在 1-2 分钟后点击"刷新状态"按钮检查下载结果`;
+    } else {
+      statusEl.textContent = '下载启动失败: ' + (data.detail || '未知错误');
+    }
+  } catch (e) {
+    statusEl.textContent = '下载请求失败: ' + e.message;
+  }
+}
+
+function onTransProviderChange() {
+  const provider = document.getElementById('transProviderSelect').value;
+  // 百度/有道/腾讯需要 secret，DeepL 不需要
+  const needsSecret = ['baidu', 'youdao', 'tencent'].includes(provider);
+  document.getElementById('transApiKeyGroup').style.display =
+    document.getElementById('transModeSelect').value === 'api' ? 'block' : 'none';
+  document.getElementById('transApiSecretGroup').style.display =
+    (document.getElementById('transModeSelect').value === 'api' && needsSecret) ? 'block' : 'none';
+}
+
+async function saveTranslationSettings() {
+  const status = document.getElementById('llmStatus');
+  status.style.display = 'none';
+  const payload = {
+    mode: document.getElementById('transModeSelect').value,
+    provider: document.getElementById('transProviderSelect').value,
+    api_key: document.getElementById('transApiKeyInput').value.trim(),
+    api_secret: document.getElementById('transApiSecretInput').value.trim(),
+    base_url: '',
+    target_lang: document.getElementById('transTargetLangInput').value,
+    reuse_llm_key: true,
+  };
+  try {
+    const r = await fetch(`${API_BASE}/api/translation_settings`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    const data = await r.json();
+    if (data.ok) {
+      status.className = 'llm-status success';
+      status.textContent = '✅ 翻译设置已保存';
+      status.style.display = 'block';
+      loadTranslationTab();
+    } else throw new Error(data.detail || '保存失败');
+  } catch (e) {
+    status.className = 'llm-status error';
+    status.textContent = '❌ ' + e.message;
+    status.style.display = 'block';
+  }
+}
+
+async function loadChipsTab() {
+  try {
+    const data = await fetch(`${API_BASE}/api/chips`).then(r => r.json());
+    const chips = data.chips || [];
+    if (chips.length === 0) {
+      document.getElementById('chipsCurrentInfo').textContent = '暂无芯片，请先上传 PDF 提取';
+      document.getElementById('chipsListContainer').innerHTML = '';
+      return;
+    }
+    document.getElementById('chipsCurrentInfo').innerHTML = `📦 共 <b>${chips.length}</b> 个芯片`;
+    const container = document.getElementById('chipsListContainer');
+    container.innerHTML = chips.map(c => {
+      const comp = c.completeness;
+      const pct = Math.round(comp.completeness_score * 100);
+      const vec = c.manifest.vectors || {};
+      const files = [
+        comp.rm_pdf ? '📖RM' : '—RM',
+        comp.ds_pdf ? '📐DS' : '—DS',
+        comp.registers_json ? '📋寄存器' : '—寄存器',
+        comp.pins_json ? '📌引脚' : '—引脚',
+        comp.electrical_json ? '⚡电气' : '—电气',
+        comp.vectors_built ? '🔍向量库' : '—向量库',
+      ];
+      return `
+        <div style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:12px;margin-bottom:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <b style="color:#e2e8f0;">💾 ${escapeHtml(c.chip_name)}</b>
+            <span style="font-size:11px;color:#94a3b8;">完备度 ${pct}%</span>
+          </div>
+          <div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">${files.join(' · ')}</div>
+          ${vec.built ? `<div style="font-size:11px;color:#86efac;">✅ 向量库已构建：${vec.pdf_chunks} PDF块 + ${vec.json_chunks} JSON块 (${vec.embedding_model})</div>` : `<div style="font-size:11px;color:#fbbf24;">⚠️ 向量库未构建</div>`}
+          <div style="margin-top:8px;display:flex;gap:6px;">
+            ${comp.vectors_built ? `<button class="llm-btn llm-btn-secondary" style="font-size:11px;padding:4px 10px;" onclick="clearChipVectors('${c.chip_name}')">清除向量库</button>` : ''}
+            <button class="llm-btn llm-btn-secondary" style="font-size:11px;padding:4px 10px;color:#f87171;border-color:rgba(248,113,113,0.3);" onclick="deleteChip('${c.chip_name}')">删除芯片</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  } catch (e) {
+    document.getElementById('chipsCurrentInfo').textContent = '加载失败: ' + e.message;
+  }
+}
+
+async function clearChipVectors(chipName) {
+  if (!confirm(`确定清除 ${chipName} 的向量库？其他文件保留。`)) return;
+  try {
+    await fetch(`${API_BASE}/api/chips/${encodeURIComponent(chipName)}/vectors`, {method: 'DELETE'});
+    loadChipsTab();
+  } catch (e) { alert('清除失败: ' + e.message); }
+}
+
+async function deleteChip(chipName) {
+  if (!confirm(`确定删除芯片 ${chipName}？所有文件和向量库将被清除！`)) return;
+  try {
+    await fetch(`${API_BASE}/api/chips/${encodeURIComponent(chipName)}`, {method: 'DELETE'});
+    loadChipsTab();
+  } catch (e) { alert('删除失败: ' + e.message); }
 }
 
 function hideLlmSettingsDialog() {
@@ -4452,9 +6826,12 @@ function selectProvider(providerId, toggleSelection = true) {
     ).join('');
     _selectedModel = select.value;
   } else {
-    select.innerHTML = '<option value="">(自定义模式，请在 Base URL 处填写)</option>';
+    select.innerHTML = '<option value="">(预置列表为空，请用下方自定义模型名)</option>';
     _selectedModel = '';
   }
+
+  // 始终显示自定义模型输入框（让用户对任何 provider 都能覆盖模型名，支持新模型/自定义模型）
+  document.getElementById('customModelGroup').style.display = 'block';
 
   // 自定义模式显示 Base URL
   document.getElementById('baseUrlGroup').style.display =
@@ -4469,12 +6846,31 @@ async function saveLlmSettings() {
   const status = document.getElementById('llmStatus');
   status.style.display = 'none';
 
+  // 自定义模型名优先于下拉选择（留空则用下拉选择的模型）
+  const customModel = document.getElementById('llmCustomModelInput').value.trim();
+  const selectModel = document.getElementById('llmModelSelect').value;
+  const finalModel = customModel || selectModel;
+
   const payload = {
     provider: _selectedProvider,
     api_key: document.getElementById('llmApiKeyInput').value.trim(),
-    model: document.getElementById('llmModelSelect').value,
+    model: finalModel,
     base_url: document.getElementById('llmBaseUrlInput').value.trim(),
   };
+
+  // custom provider 必须填写 model 和 base_url
+  if (_selectedProvider === 'custom' && !finalModel) {
+    status.className = 'llm-status error';
+    status.textContent = '❌ 自定义模式必须填写"自定义模型名"';
+    status.style.display = 'block';
+    return;
+  }
+  if (_selectedProvider === 'custom' && !payload.base_url) {
+    status.className = 'llm-status error';
+    status.textContent = '❌ 自定义模式必须填写 API Base URL';
+    status.style.display = 'block';
+    return;
+  }
 
   try {
     const r = await fetch(`${API_BASE}/api/llm_settings`, {
@@ -4511,11 +6907,89 @@ function handleFileSelect(e) {
 function switchUploadTab(tab) {
   document.querySelectorAll('.upload-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
   document.getElementById('tabPdf').style.display = tab === 'pdf' ? 'block' : 'none';
+  document.getElementById('tabDs').style.display = tab === 'ds' ? 'block' : 'none';
   document.getElementById('tabSvd').style.display = tab === 'svd' ? 'block' : 'none';
-  document.getElementById('uploadProgress').style.display = 'none';
+  // 只有空闲状态才清空进度/结果/日志，避免运行中或已完成时切换 tab 丢失状态
+  if (_taskStatus === 'idle') {
+    document.getElementById('uploadProgress').style.display = 'none';
+    document.getElementById('uploadResult').style.display = 'none';
+    _clearLogs();
+    _hideError();
+  }
+}
+
+function handleDsFileSelect(e) {
+  const file = e.target.files[0];
+  if (file) {
+    uploadAndParseDatasheet(file);
+  }
+}
+
+async function uploadAndParseDatasheet(file) {
+  const formData = new FormData();
+  formData.append('file', file);
+  // V6: 传入芯片名和PDF类型（ds=数据手册）
+  const chipNameInput = document.getElementById('uploadChipName');
+  const chipName = (chipNameInput && chipNameInput.value.trim()) || '';
+  formData.append('chip_name', chipName);
+  formData.append('pdf_type', 'ds');
+
+  _taskStatus = 'running';
+  _pendingFile = file;
+  document.getElementById('uploadDropzoneDs').style.display = 'none';
+  document.getElementById('uploadProgress').style.display = 'block';
   document.getElementById('uploadResult').style.display = 'none';
   _clearLogs();
   _hideError();
+  document.getElementById('progressFill').style.width = '5%';
+  document.getElementById('progressText').textContent = '5%';
+  document.getElementById('progressTitle').textContent = '正在上传数据手册...';
+  _addLog('upload', '开始上传数据手册: ' + file.name);
+
+  try {
+    // 第1步：上传 DS PDF
+    const resp = await fetch(`${API_BASE}/api/upload_datasheet`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!resp.ok) {
+      const err = await resp.json();
+      throw new Error(err.detail || '上传失败');
+    }
+    const uploadData = await resp.json();
+    _addLog('upload', `✅ 上传成功: ${uploadData.filename}`);
+    _addLog('info', `📄 PDF标题: ${uploadData.pdf_title}`);
+    _addLog('info', `📖 总页数: ${uploadData.total_pages}`);
+
+    // 第2步：启动异步提取任务
+    _updateProgress(10, '提交提取任务...', '正在启动 DS Agent Team...');
+    const taskResp = await fetch(`${API_BASE}/api/parse_datasheet_async`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pdf_path: uploadData.filepath }),
+    });
+    if (!taskResp.ok) {
+      const err = await taskResp.json();
+      throw new Error(err.detail || '创建任务失败');
+    }
+    const taskData = await taskResp.json();
+    _addLog('info', `🤖 DS 提取任务已创建: ${taskData.task_id}`);
+
+    // 第3步：轮询任务状态
+    _currentTaskId = taskData.task_id;
+    _startPolling();
+
+  } catch (error) {
+    console.error('DS 上传解析失败:', error);
+    _taskStatus = 'failed';
+    document.getElementById('progressTitle').textContent = `错误: ${error.message}`;
+    const progressFill = document.getElementById('progressFill');
+    progressFill.style.width = '100%';
+    progressFill.style.background = 'linear-gradient(90deg, #f5576c, #f093fb)';
+    document.getElementById('progressText').textContent = '失败';
+    _addLog('error', error.message, 'error');
+    _showError(error.message);
+  }
 }
 
 function handleSvdFileSelect(e) {
@@ -4529,6 +7003,7 @@ async function uploadAndConvertSvd(file) {
   const formData = new FormData();
   formData.append('file', file);
 
+  _taskStatus = 'running';
   document.getElementById('uploadProgress').style.display = 'block';
   document.getElementById('uploadResult').style.display = 'none';
   _updateProgress(0, '上传中...', `文件: ${file.name}`);
@@ -4574,6 +7049,7 @@ async function uploadAndConvertSvd(file) {
 
     _updateProgress(100, '完成', 'SVD 解析完成');
     parsedSvdData = result.svd_json;
+    _taskStatus = 'completed';
 
     setTimeout(() => {
       document.getElementById('uploadProgress').style.display = 'none';
@@ -4588,6 +7064,7 @@ async function uploadAndConvertSvd(file) {
 
   } catch (e) {
     console.error('SVD转换失败:', e);
+    _taskStatus = 'failed';
     _showError(e.message || '转换失败');
     _updateProgress(0, '失败', e.message || '转换失败');
   }
@@ -4670,6 +7147,7 @@ async function uploadAndParsePdf(file) {
   const resultDiv = document.getElementById('uploadResult');
 
   _pendingFile = file;
+  _taskStatus = 'running';
   dropzone.style.display = 'none';
   progressDiv.style.display = 'block';
   resultDiv.style.display = 'none';
@@ -4683,6 +7161,11 @@ async function uploadAndParsePdf(file) {
   try {
     const formData = new FormData();
     formData.append('file', file);
+    // V6: 传入芯片名和PDF类型（rm=参考手册）
+    const chipNameInput = document.getElementById('uploadChipName');
+    const chipName = (chipNameInput && chipNameInput.value.trim()) || '';
+    formData.append('chip_name', chipName);
+    formData.append('pdf_type', 'rm');
 
     const uploadResp = await fetch(`${API_BASE}/api/upload_pdf`, {
       method: 'POST',
@@ -4722,6 +7205,7 @@ async function uploadAndParsePdf(file) {
 
   } catch (error) {
     console.error('上传解析失败:', error);
+    _taskStatus = 'failed';
     if (progressTitle) progressTitle.textContent = `错误: ${error.message}`;
     if (progressFill) {
       progressFill.style.width = '100%';
@@ -4736,6 +7220,7 @@ async function uploadAndParsePdf(file) {
 function _startPolling() {
   if (_pollingInterval) clearInterval(_pollingInterval);
   _pollingInterval = setInterval(_pollTask, 1000);
+  _taskStatus = 'running';
   _pollTask();
 }
 
@@ -4787,13 +7272,87 @@ function _updateProgress(task) {
 }
 
 function _handleTaskComplete(task) {
+  _taskStatus = 'completed';
   const progressDiv = document.getElementById('uploadProgress');
   const resultDiv = document.getElementById('uploadResult');
   const resultStats = document.getElementById('resultStats');
   const resultTitle = document.querySelector('.result-title');
   const resultIcon = document.querySelector('.result-icon');
+  const applyBtn = document.querySelector('.result-btn');
 
   const result = task.result;
+
+  // 判断任务类型：DS 任务有 pins_data/electrical_data，RM 任务有 svd_json
+  const isDatasheetTask = !!(result.pins_data || result.electrical_data);
+
+  if (isDatasheetTask) {
+    // 数据手册（DS）任务完成
+    _addLog('done', `DS 提取完成: ${result.package_count}封装, ${result.pin_count}引脚, ${result.electrical_param_count}电气参数`);
+
+    if (task.warnings && task.warnings.length > 0) {
+      task.warnings.forEach(w => _addLog('warning', w, 'warning'));
+    }
+
+    if (result.pins_path) {
+      _addLog('save', `引脚数据已保存: ${result.pins_path}`);
+    }
+    if (result.electrical_path) {
+      _addLog('save', `电气参数已保存: ${result.electrical_path}`);
+    }
+
+    if (progressDiv) progressDiv.style.display = 'none';
+    if (resultDiv) resultDiv.style.display = 'block';
+    if (resultIcon) resultIcon.textContent = '📐';
+    if (resultTitle) resultTitle.textContent = '数据手册提取完成！';
+
+    let statsHtml = `
+      <div class="result-stat-item">
+        <div class="result-stat-num">${result.package_count}</div>
+        <div class="result-stat-label">封装</div>
+      </div>
+      <div class="result-stat-item">
+        <div class="result-stat-num">${result.pin_count}</div>
+        <div class="result-stat-label">引脚</div>
+      </div>
+      <div class="result-stat-item">
+        <div class="result-stat-num">${result.electrical_param_count}</div>
+        <div class="result-stat-label">电气参数</div>
+      </div>
+    `;
+    if (task.duration) {
+      statsHtml += `
+        <div class="result-stat-item">
+          <div class="result-stat-num" style="font-size:18px;">${(task.duration).toFixed(1)}s</div>
+          <div class="result-stat-label">耗时</div>
+        </div>
+      `;
+    }
+    if (resultStats) resultStats.innerHTML = statsHtml;
+
+    // DS 任务不需要"应用到可视化"按钮，改为提示用户
+    if (applyBtn) {
+      applyBtn.textContent = '关闭';
+      applyBtn.onclick = () => {
+        _taskStatus = 'idle';
+        _currentTaskId = null;
+        _stopPolling();
+        hideUploadDialog();
+        // 刷新芯片列表，让 DS 数据可用性标志更新
+        loadChipFileList();
+      };
+    }
+
+    // 缓存 DS 数据供引脚视图使用
+    if (result.pins_data) {
+      window._lastDsPinsData = result.pins_data;
+    }
+    if (result.electrical_data) {
+      window._lastDsElectricalData = result.electrical_data;
+    }
+    return;
+  }
+
+  // 参考手册（RM）任务完成（原有逻辑）
   parsedSvdData = result.svd_json;
 
   _addLog('done', `解析完成: ${result.peripheral_count}外设, ${result.register_count}寄存器`);
@@ -4806,10 +7365,33 @@ function _handleTaskComplete(task) {
     _addLog('stats', `LLM调用: ${task.llm_stats.total_calls}次, 成功${task.llm_stats.success_calls}次, 缓存命中${task.llm_stats.cached_hits}次`);
   }
 
+  // 已保存到 data/samples/，刷新下拉框让新文件可被识别选中
+  if (result.saved_path) {
+    const srcTag = result.source === 'svd' ? 'SVD' : 'PDF';
+    _addLog('save', `已保存到样本目录: ${result.saved_path} (来源: ${srcTag})`);
+    const deviceName = result.device_name || '提取的芯片';
+    const newPath = `../data/samples/${result.saved_path}`;
+    loadChipFileList(newPath);
+    setTimeout(() => {
+      const selector = document.getElementById('chipSelector');
+      if (selector && !Array.from(selector.options).some(o => o.value === newPath)) {
+        const opt = document.createElement('option');
+        opt.value = newPath;
+        opt.textContent = `${deviceName} [${srcTag}] (新提取)`;
+        selector.insertBefore(opt, selector.firstChild);
+      }
+      if (selector) selector.value = newPath;
+    }, 200);
+  }
+
   if (progressDiv) progressDiv.style.display = 'none';
   if (resultDiv) resultDiv.style.display = 'block';
   if (resultIcon) resultIcon.textContent = '✅';
   if (resultTitle) resultTitle.textContent = '解析完成！';
+  if (applyBtn) {
+    applyBtn.textContent = '应用到可视化';
+    applyBtn.onclick = applyParsedData;
+  }
 
   let statsHtml = `
     <div class="result-stat-item">
@@ -4825,7 +7407,7 @@ function _handleTaskComplete(task) {
   if (task.duration) {
     statsHtml += `
       <div class="result-stat-item">
-        <div class="result-stat-num" style="font-size:18px;">${(task.duration / 1000).toFixed(1)}s</div>
+        <div class="result-stat-num" style="font-size:18px;">${(task.duration).toFixed(1)}s</div>
         <div class="result-stat-label">耗时</div>
       </div>
     `;
@@ -4835,6 +7417,7 @@ function _handleTaskComplete(task) {
 }
 
 function _handleTaskFailed(task) {
+  _taskStatus = 'failed';
   const progressTitle = document.getElementById('progressTitle');
   const progressFill = document.getElementById('progressFill');
   const progressText = document.getElementById('progressText');
@@ -4896,8 +7479,13 @@ function applyParsedData() {
 
   chipData = adaptSvdJsonToOldFormat(parsedSvdData);
   postProcessChipData();
+  pinData = extractPinData(parsedSvdData);
   initApp();
 
+  // 应用数据后重置任务状态，下次打开对话框时为干净状态
+  _taskStatus = 'idle';
+  _currentTaskId = null;
+  _stopPolling();
   hideUploadDialog();
 
   const chipName = parsedSvdData.device?.name || '上传的芯片';

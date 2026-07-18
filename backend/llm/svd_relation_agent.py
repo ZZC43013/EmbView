@@ -21,6 +21,19 @@ from typing import Dict, List, Optional, Any, Callable
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "extractors"))
 
+# 日志（懒导入）
+_log = None
+def _get_log():
+    global _log
+    if _log is None:
+        try:
+            from logger import get_logger
+            _log = get_logger('llm', 'relation_agent')
+        except Exception:
+            import logging
+            _log = logging.getLogger('embview.llm.relation_agent')
+    return _log
+
 from svd_json_schema import (
     SvdJsonDocument, Peripheral, PeripheralRelation, BusTopology,
     Description, PeripheralGroup,
@@ -255,7 +268,7 @@ class SvdRelationAgent:
             return relations
 
         except Exception as e:
-            print(f"  [警告] LLM 关联分析失败: {e}")
+            _get_log().warning("LLM 关联分析失败: %s", e, exc_info=True)
             return []
 
     def _llm_enhance_group_descriptions(self, doc: SvdJsonDocument) -> None:
@@ -294,7 +307,7 @@ class SvdRelationAgent:
                     g.description.zh = desc_map[g.name]
 
         except Exception as e:
-            print(f"  [警告] LLM 分组描述增强失败: {e}")
+            _get_log().warning("LLM 分组描述增强失败: %s", e, exc_info=True)
 
     # ========== 工具方法 ==========
 

@@ -18,7 +18,7 @@ from typing import Dict, Any, Optional, Callable, List
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from openai import OpenAI, APIError, APIConnectionError, RateLimitError, AuthenticationError, Timeout
+from openai import OpenAI, APIError, APIConnectionError, RateLimitError, AuthenticationError, APITimeoutError
 
 
 class LLMError(Exception):
@@ -253,6 +253,12 @@ class ReliableLLM:
                 try:
                     result = json.loads(content)
                 except json.JSONDecodeError as e:
+                    if attempt < max_retries:
+                        with self._lock:
+                            self.stats.errors_by_type["json_parse"] = self.stats.errors_by_type.get("json_parse", 0) + 1
+                        time.sleep(delay)
+                        delay = min(delay * 2, self.max_delay)
+                        continue
                     raise LLMError(f"JSON解析失败: {e}", "json_parse", e)
                 
                 if use_cache:
@@ -285,7 +291,7 @@ class ReliableLLM:
                     continue
                 break
                 
-            except Timeout as e:
+            except APITimeoutError as e:
                 last_error = LLMTimeoutError(
                     f"API调用超时（{self.timeout}秒），请检查网络连接或稍后重试。",
                     original_error=e

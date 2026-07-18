@@ -1,11 +1,14 @@
 """
-LLM 服务提供商定义
+API 服务提供商定义（V6 多 API 支持）
 
-支持多家 LLM 供应商，前端可选择并配置对应的 API Key
+三类 API 提供商：
+- LLM 提供商（文本生成 / Agent 协调）
+- Embedding 提供商（向量嵌入，在线模式）
+- Translation 提供商（翻译 API，独立于 LLM）
 """
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import Optional
+from typing import Optional, List
 
 
 @dataclass
@@ -155,15 +158,224 @@ def resolve_provider(
     model: str = "",
     base_url: str = "",
 ) -> dict:
-    """解析提供商配置为完整的 LLMConfig 参数字典"""
+    """解析提供商配置为完整的 LLMConfig 参数字典
+
+    V6.1: 对 custom provider 不做 model/base_url 兜底，完全由用户定义。
+    其他 provider 留空时才回退到 default_model / base_url。
+    """
     p = get_provider(provider_id)
     if p is None:
         # 未知提供商，按 deepseek 兜底
         p = LLM_PROVIDERS["deepseek"]
+
+    # custom provider：用户必须自行填写 model 和 base_url，不兜底
+    if provider_id == "custom":
+        return {
+            "provider": provider_id,
+            "api_key": api_key,
+            "model": model,  # 不兜底，保留用户传入值（含空字符串）
+            "base_url": base_url,  # 不兜底
+        }
 
     return {
         "provider": provider_id,
         "api_key": api_key,
         "model": model or p.default_model,
         "base_url": base_url or p.base_url,
+    }
+
+
+# ───────────────────────── Embedding 提供商 ─────────────────────────
+
+@dataclass
+class EmbeddingProvider:
+    """嵌入服务提供商定义"""
+    id: str
+    name: str
+    base_url: str = ""
+    default_model: str = ""
+    models: list = None
+    requires_key: bool = True
+    notes: str = ""
+    is_local: bool = False  # 本地模型标记
+
+
+# 预置的 Embedding 提供商
+EMBEDDING_PROVIDERS: dict = {
+    "local": EmbeddingProvider(
+        id="local",
+        name="本地模型（推荐，无需 API Key）",
+        default_model="BAAI/bge-small-zh-v1.5",
+        models=[
+            {"id": "BAAI/bge-small-zh-v1.5", "name": "bge-small-zh-v1.5（512维，推荐）"},
+            {"id": "BAAI/bge-large-zh-v1.5", "name": "bge-large-zh-v1.5（1024维，精度高）"},
+            {"id": "BAAI/bge-m3", "name": "bge-m3（多语言，8192长度）"},
+            {"id": "BAAI/bge-base-en-v1.5", "name": "bge-base-en-v1.5（英文专用）"},
+        ],
+        requires_key=False,
+        is_local=True,
+        notes="本地运行，无需 API Key，支持 CUDA 加速",
+    ),
+    "openai": EmbeddingProvider(
+        id="openai",
+        name="OpenAI Embeddings",
+        base_url="https://api.openai.com/v1",
+        default_model="text-embedding-3-small",
+        models=[
+            {"id": "text-embedding-3-small", "name": "text-embedding-3-small（1536维，推荐）"},
+            {"id": "text-embedding-3-large", "name": "text-embedding-3-large（3072维）"},
+            {"id": "text-embedding-ada-002", "name": "text-embedding-ada-002（1536维）"},
+        ],
+        notes="需科学上网，按使用量计费",
+    ),
+    "siliconflow": EmbeddingProvider(
+        id="siliconflow",
+        name="硅基流动 SiliconFlow",
+        base_url="https://api.siliconflow.cn/v1",
+        default_model="BAAI/bge-m3",
+        models=[
+            {"id": "BAAI/bge-m3", "name": "bge-m3（多语言，推荐）"},
+            {"id": "BAAI/bge-large-zh-v1.5", "name": "bge-large-zh-v1.5"},
+            {"id": "Pro/BAAI/bge-m3", "name": "bge-m3 Pro（付费加速）"},
+        ],
+        notes="国内直连，免费额度，支持 bge 系列",
+    ),
+    "qwen": EmbeddingProvider(
+        id="qwen",
+        name="通义千问 Embeddings",
+        base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+        default_model="text-embedding-v3",
+        models=[
+            {"id": "text-embedding-v3", "name": "text-embedding-v3（1024维）"},
+            {"id": "text-embedding-v2", "name": "text-embedding-v2（1536维）"},
+        ],
+        notes="阿里云 DashScope 兼容模式",
+    ),
+    "custom": EmbeddingProvider(
+        id="custom",
+        name="自定义 OpenAI 兼容",
+        base_url="",
+        default_model="",
+        models=[],
+        notes="自定义任何 OpenAI 兼容的嵌入 API",
+    ),
+}
+
+
+def list_embedding_providers() -> list:
+    """返回所有嵌入提供商（用于前端展示）"""
+    return [
+        {
+            "id": p.id,
+            "name": p.name,
+            "default_model": p.default_model,
+            "models": p.models or [],
+            "requires_key": p.requires_key,
+            "is_local": p.is_local,
+            "notes": p.notes,
+        }
+        for p in EMBEDDING_PROVIDERS.values()
+    ]
+
+
+def get_embedding_provider(provider_id: str) -> Optional[EmbeddingProvider]:
+    return EMBEDDING_PROVIDERS.get(provider_id)
+
+
+# ───────────────────────── Translation 提供商 ─────────────────────────
+
+@dataclass
+class TranslationProvider:
+    """翻译服务提供商定义"""
+    id: str
+    name: str
+    base_url: str = ""
+    requires_key: bool = True
+    requires_secret: bool = False  # 百度翻译需要 appid + secret
+    notes: str = ""
+    supported_langs: list = None
+
+
+# 预置的 Translation 提供商
+TRANSLATION_PROVIDERS: dict = {
+    "llm": TranslationProvider(
+        id="llm",
+        name="复用 LLM（推荐，无需额外配置）",
+        requires_key=False,
+        notes="直接用 LLM API 做翻译，质量高但消耗 token",
+        supported_langs=["zh", "en", "ja", "ko"],
+    ),
+    "local": TranslationProvider(
+        id="local",
+        name="本地离线翻译（Opus-MT，零 API 成本）",
+        requires_key=False,
+        notes="基于 Helsinki-NLP/opus-mt，首次使用自动下载 ~600MB 模型，GPU 加速，完全离线",
+        supported_langs=["zh", "en"],
+    ),
+    "baidu": TranslationProvider(
+        id="baidu",
+        name="百度翻译",
+        base_url="https://fanyi-api.baidu.com/api/trans/vip/translate",
+        requires_key=True,
+        requires_secret=True,
+        notes="需要 appid 和密钥，免费额度 5万字/月",
+        supported_langs=["zh", "en", "ja", "ko", "fr", "de", "ru"],
+    ),
+    "deepl": TranslationProvider(
+        id="deepl",
+        name="DeepL 翻译",
+        base_url="https://api-free.deepl.com/v2",
+        requires_key=True,
+        notes="翻译质量最高，免费版 50万字/月",
+        supported_langs=["zh", "en", "ja", "de", "fr", "es"],
+    ),
+    "youdao": TranslationProvider(
+        id="youdao",
+        name="有道翻译",
+        base_url="https://openapi.youdao.com/api",
+        requires_key=True,
+        requires_secret=True,
+        notes="需要应用ID和密钥",
+        supported_langs=["zh", "en", "ja", "ko", "fr"],
+    ),
+    "tencent": TranslationProvider(
+        id="tencent",
+        name="腾讯翻译君",
+        base_url="https://tmt.tencentcloudapi.com",
+        requires_key=True,
+        requires_secret=True,
+        notes="需要 SecretId 和 SecretKey",
+        supported_langs=["zh", "en", "ja", "ko"],
+    ),
+}
+
+
+def list_translation_providers() -> list:
+    """返回所有翻译提供商（用于前端展示）"""
+    return [
+        {
+            "id": p.id,
+            "name": p.name,
+            "base_url": p.base_url,
+            "requires_key": p.requires_key,
+            "requires_secret": p.requires_secret,
+            "notes": p.notes,
+            "supported_langs": p.supported_langs or [],
+        }
+        for p in TRANSLATION_PROVIDERS.values()
+    ]
+
+
+def get_translation_provider(provider_id: str) -> Optional[TranslationProvider]:
+    return TRANSLATION_PROVIDERS.get(provider_id)
+
+
+# ───────────────────────── 统一查询接口 ─────────────────────────
+
+def list_all_providers() -> dict:
+    """返回所有 API 提供商（LLM + Embedding + Translation），供前端一次性加载"""
+    return {
+        "llm": list_providers(),
+        "embedding": list_embedding_providers(),
+        "translation": list_translation_providers(),
     }

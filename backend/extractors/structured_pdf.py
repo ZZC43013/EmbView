@@ -15,11 +15,14 @@ from __future__ import annotations
 
 import json
 import hashlib
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional, Dict, Any, Union
+from typing import List, Optional, Dict, Any
 
-from pdf_parser import PDFParser, ParsedDocument, ChapterNode, Table
+try:
+    from .pdf_parser import PDFParser, ParsedDocument, ChapterNode
+except ImportError:
+    from pdf_parser import PDFParser, ParsedDocument, ChapterNode
 
 
 @dataclass
@@ -86,6 +89,7 @@ class ChapterIndex:
     table_count: int = 0
     has_registers: bool = False
     register_hint: str = ""
+    node_type: str = ""  # walker填充: peripheral / register_group / memory_map / intro / unknown
 
     def to_dict(self):
         return {
@@ -103,6 +107,7 @@ class ChapterIndex:
             "table_count": self.table_count,
             "has_registers": self.has_registers,
             "register_hint": self.register_hint,
+            "node_type": self.node_type,
         }
 
     @classmethod
@@ -121,6 +126,7 @@ class ChapterIndex:
             table_count=data.get("table_count", 0),
             has_registers=data.get("has_registers", False),
             register_hint=data.get("register_hint", ""),
+            node_type=data.get("node_type", ""),
         )
         node.children = [cls.from_dict(c) for c in data.get("children", [])]
         return node
@@ -144,9 +150,10 @@ class StructuredPdfDocument:
 
     _base_dir: Optional[Path] = field(default=None, repr=False)
     _content_cache: Dict[str, ChapterContent] = field(default_factory=dict, repr=False)
+    _parsed_doc: Optional[Any] = field(default=None, repr=False)  # 持有底层 ParsedDocument（不序列化，供正则补充复用）
 
-    def to_dict(self):
-        return {
+    def to_dict(self, include_chapter_contents: bool = False):
+        data = {
             "pdf_path": self.pdf_path,
             "pdf_hash": self.pdf_hash,
             "total_pages": self.total_pages,
@@ -160,9 +167,17 @@ class StructuredPdfDocument:
             "parse_time": self.parse_time,
             "version": self.version,
         }
+        if include_chapter_contents:
+            contents = {}
+            for ch in self.get_flat_chapters():
+                content = self.load_chapter_content(ch.chapter_id)
+                if content:
+                    contents[ch.chapter_id] = content.to_dict()
+            data["chapter_contents"] = contents
+        return data
 
     @classmethod
-    def from_dict(cls, data: dict) -> "StructuredPdfDocument":
+    def from_dict(cls, data: dict, base_dir: Optional[Path] = None) -> "StructuredPdfDocument":
         doc = cls(
             pdf_path=data["pdf_path"],
             pdf_hash=data["pdf_hash"],
@@ -177,6 +192,13 @@ class StructuredPdfDocument:
             version=data.get("version", "1.0"),
         )
         doc.chapter_tree = [ChapterIndex.from_dict(c) for c in data.get("chapter_tree", [])]
+        doc._base_dir = Path(base_dir) if base_dir else None
+        # 若 data 内联了章节内容，直接载入内存缓存，脱离磁盘
+        chapter_contents = data.get("chapter_contents")
+        if chapter_contents:
+            doc._content_cache = {
+                cid: ChapterContent.from_dict(c) for cid, c in chapter_contents.items()
+            }
         return doc
 
     def get_flat_chapters(self) -> List[ChapterIndex]:
@@ -465,6 +487,7 @@ def parse_to_structured(
         parse_time=parse_time,
     )
     doc._base_dir = cache_dir
+    doc._parsed_doc = parsed  # 保留底层 ParsedDocument，供正则补充复用，避免重复解析
 
     with open(index_file, 'w', encoding='utf-8') as f:
         json.dump(doc.to_dict(), f, ensure_ascii=False, indent=2)
@@ -501,9 +524,9 @@ def _detect_register_content(text: str, tables: List[Dict[str, Any]]) -> bool:
     """检测章节是否包含寄存器内容"""
     register_keywords = [
         "register", "寄存器", "Address offset", "Reset value",
-        "Address offset", "offset", "寄存器",
+        "offset",
         "CRL", "CRH", "IDR", "ODR", "BSRR", "BRR", "LCKR",
-        "DR", "SR", "CR1", "CR2", "CR3", "BRR", "DR",
+        "DR", "SR", "CR1", "CR2", "CR3",
     ]
     text_lower = text.lower()
     for kw in register_keywords:
@@ -527,11 +550,19 @@ def _get_register_hint(text: str) -> str:
         hints.append("有复位值")
     if "register map" in text.lower():
         hints.append("有寄存器映射表")
-    
-    import re
-    reg_names = re.findall(r'\b([A-Z]{2,5}\d?_[A-Z0-9]{2,6})\b', text[:5000])
+
+    # 提取示例寄存器名（纯字符串操作：大写字母+下划线模式）
+    reg_names = set()
+    for word in text[:5000].split():
+        cleaned = word.strip('.,;:()[]{}')
+        # 形如 XXXX_YYYY（至少2大写字母 + 下划线 + 字母数字）
+        if '_' in cleaned and len(cleaned) >= 5:
+            parts = cleaned.split('_')
+            if len(parts) >= 2 and parts[0].isupper() and len(parts[0]) >= 2:
+                reg_names.add(cleaned)
+                if len(reg_names) >= 5:
+                    break
     if reg_names:
-        unique = list(set(reg_names))[:5]
-        hints.append(f"示例: {', '.join(unique)}")
+        hints.append(f"示例: {', '.join(list(reg_names)[:5])}")
     
     return "; ".join(hints)

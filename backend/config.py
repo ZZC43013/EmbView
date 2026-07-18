@@ -1,17 +1,23 @@
 """
-EmbView 统一配置加载系统
+EmbView 统一配置加载系统（V6 多 API 提供商 + 芯片文件管理）
+
+支持三类 API 独立配置：
+- LLM API（文本生成 / Agent 协调 / 关系分析）
+- Embedding API（向量嵌入，默认本地 bge，可选在线）
+- Translation API（PDF 手册翻译，可选独立提供商）
 
 用法：
     from config import settings
     api_key = settings.llm.api_key
+    embed_model = settings.embedding.model
+    chip_dir = settings.chips.root
 """
 from __future__ import annotations
 
 import os
-import re
 from pathlib import Path
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Optional, List, Dict, Any
 
 # 项目根目录（兼容多种导入方式）
 _CONFIG_DIR = Path(__file__).parent.resolve()
@@ -80,9 +86,11 @@ def _env_float(key: str, default: float = 0.0) -> float:
         return default
 
 
+# ───────────────────────── LLM API 配置 ─────────────────────────
+
 @dataclass
 class LLMConfig:
-    """LLM 相关配置"""
+    """LLM API 配置（文本生成 / Agent 协调 / 关系分析）"""
     provider: str = field(default_factory=lambda: _env("LLM_PROVIDER", "deepseek"))
     api_key: str = field(default_factory=lambda: _env("LLM_API_KEY", ""))
     base_url: str = field(default_factory=lambda: _env("LLM_BASE_URL", ""))
@@ -98,20 +106,26 @@ class LLMConfig:
         if not self.base_url:
             self.base_url = _env("DEEPSEEK_BASE_URL", "")
 
-        # 自动推断默认值
-        if not self.base_url:
-            defaults = {
-                "deepseek": "https://api.deepseek.com/v1",
-                "openai": "https://api.openai.com/v1",
-            }
-            self.base_url = defaults.get(self.provider, "https://api.deepseek.com/v1")
+        # V6.1: custom provider 完全由用户定义，不做任何兜底
+        if self.provider == "custom":
+            # 不强制 base_url / model 的默认值，保留用户传入值（含空字符串）
+            # 上层 API 应在保存时校验必填字段
+            pass
+        else:
+            # 其他 provider 留空时回退到预置默认值
+            if not self.base_url:
+                defaults = {
+                    "deepseek": "https://api.deepseek.com/v1",
+                    "openai": "https://api.openai.com/v1",
+                }
+                self.base_url = defaults.get(self.provider, "https://api.deepseek.com/v1")
 
-        if not self.model:
-            defaults = {
-                "deepseek": "deepseek-chat",
-                "openai": "gpt-4o-mini",
-            }
-            self.model = defaults.get(self.provider, "deepseek-chat")
+            if not self.model:
+                defaults = {
+                    "deepseek": "deepseek-chat",
+                    "openai": "gpt-4o-mini",
+                }
+                self.model = defaults.get(self.provider, "deepseek-chat")
 
         # 设置 OPENAI 兼容环境变量（供 openai SDK 使用）
         if self.api_key:
@@ -129,6 +143,199 @@ class LLMConfig:
         """API Key 是否已配置"""
         return bool(self.api_key)
 
+
+# ───────────────────────── Embedding API 配置 ─────────────────────────
+
+@dataclass
+class EmbeddingConfig:
+    """嵌入 API 配置（向量嵌入，用于 RAG 检索）
+
+    支持两种模式：
+    - local: 本地 sentence-transformers 模型（默认 bge-small-zh-v1.5，无需 API Key）
+    - api: 在线嵌入 API（OpenAI text-embedding-3-small 等，需要 API Key）
+    """
+    mode: str = field(default_factory=lambda: _env("EMBEDDING_MODE", "local"))
+    # 本地模式参数
+    local_model: str = field(default_factory=lambda: _env("EMBEDDING_LOCAL_MODEL", "BAAI/bge-small-zh-v1.5"))
+    local_device: str = field(default_factory=lambda: _env("EMBEDDING_LOCAL_DEVICE", "auto"))
+    # API 模式参数
+    provider: str = field(default_factory=lambda: _env("EMBEDDING_PROVIDER", "openai"))
+    api_key: str = field(default_factory=lambda: _env("EMBEDDING_API_KEY", ""))
+    base_url: str = field(default_factory=lambda: _env("EMBEDDING_BASE_URL", ""))
+    model: str = field(default_factory=lambda: _env("EMBEDDING_MODEL", "text-embedding-3-small"))
+    # 通用参数
+    dimension: int = field(default_factory=lambda: _env_int("EMBEDDING_DIMENSION", 0))
+    # 复用 LLM 的 key（默认 True，避免重复配置）
+    reuse_llm_key: bool = field(default_factory=lambda: _env_bool("EMBEDDING_REUSE_LLM_KEY", True))
+
+    @property
+    def effective_api_key(self) -> str:
+        """实际使用的 API Key（若 reuse_llm_key 且自身 key 为空，则复用 LLM key）"""
+        if self.api_key:
+            return self.api_key
+        if self.reuse_llm_key:
+            return _env("LLM_API_KEY", "")
+        return ""
+
+    @property
+    def effective_base_url(self) -> str:
+        """实际使用的 base_url"""
+        if self.base_url:
+            return self.base_url
+        if self.reuse_llm_key:
+            return _env("LLM_BASE_URL", "")
+        return ""
+
+    @property
+    def available(self) -> bool:
+        """嵌入服务是否可用"""
+        if self.mode == "local":
+            return True  # 本地模式总是可用
+        return bool(self.effective_api_key)
+
+    @property
+    def is_local(self) -> bool:
+        return self.mode == "local"
+
+
+# ───────────────────────── Translation API 配置 ─────────────────────────
+
+@dataclass
+class TranslationConfig:
+    """翻译 API 配置（PDF 手册描述翻译 / 中文化）
+
+    独立于 LLM 配置，可使用专门的翻译 API（如 DeepL、百度翻译），
+    也可复用 LLM API 做翻译（默认），或使用本地离线翻译（V6.1 新增）。
+    """
+    mode: str = field(default_factory=lambda: _env("TRANSLATION_MODE", "llm"))
+    # mode=llm 时复用 LLM 配置（无需单独填）
+    # mode=api 时使用以下配置
+    # mode=local 时使用本地 opus-mt 模型（V6.1 新增，零 API 成本）
+    provider: str = field(default_factory=lambda: _env("TRANSLATION_PROVIDER", "baidu"))
+    api_key: str = field(default_factory=lambda: _env("TRANSLATION_API_KEY", ""))
+    api_secret: str = field(default_factory=lambda: _env("TRANSLATION_API_SECRET", ""))
+    base_url: str = field(default_factory=lambda: _env("TRANSLATION_BASE_URL", ""))
+    # 翻译目标语言
+    target_lang: str = field(default_factory=lambda: _env("TRANSLATION_TARGET_LANG", "zh"))
+    # 复用 LLM 的 key
+    reuse_llm_key: bool = field(default_factory=lambda: _env_bool("TRANSLATION_REUSE_LLM_KEY", True))
+
+    @property
+    def available(self) -> bool:
+        """翻译服务是否可用"""
+        if self.mode == "llm":
+            return True  # LLM 可用时自动可用
+        if self.mode == "local":
+            # 本地翻译：检查 transformers + torch 是否可用
+            try:
+                from llm.local_translator import is_available
+                return is_available()
+            except Exception:
+                return False
+        return bool(self.api_key)
+
+    @property
+    def effective_provider(self) -> str:
+        """实际使用的 provider"""
+        if self.mode == "llm":
+            return "llm"
+        if self.mode == "local":
+            return "local"
+        return self.provider
+
+
+# ───────────────────────── 芯片文件管理配置 ─────────────────────────
+
+@dataclass
+class ChipsConfig:
+    """芯片文件管理配置
+
+    所有芯片数据统一放在 data/chips/{chip_name}/ 目录下：
+    - rm.pdf          参考手册（寄存器/外设）
+    - ds.pdf          数据手册（封装/引脚/电气参数）
+    - registers.json  寄存器外设提取结果
+    - pins.json       引脚封装提取结果
+    - electrical.json 电气参数提取结果
+    - manifest.json   芯片清单（记录所有文件状态、向量库状态、构建时间）
+    - vectors/        ChromaDB 向量库（按芯片分库）
+    """
+    root: Path = field(default_factory=lambda: ROOT_DIR / _env("CHIPS_DIR", "data/chips"))
+
+    def __post_init__(self):
+        if isinstance(self.root, str):
+            self.root = Path(self.root)
+        self.root.mkdir(parents=True, exist_ok=True)
+
+    def chip_dir(self, chip_name: str) -> Path:
+        """获取芯片目录路径"""
+        safe = _sanitize_chip_name(chip_name)
+        return self.root / safe
+
+    def ensure_chip_dir(self, chip_name: str) -> Path:
+        """确保芯片目录存在并返回路径"""
+        d = self.chip_dir(chip_name)
+        d.mkdir(parents=True, exist_ok=True)
+        return d
+
+    def list_chips(self) -> List[str]:
+        """列出所有芯片目录名"""
+        if not self.root.exists():
+            return []
+        return sorted([
+            d.name for d in self.root.iterdir()
+            if d.is_dir() and not d.name.startswith('.')
+        ])
+
+
+def _sanitize_chip_name(name: str) -> str:
+    """清理芯片名为安全的目录名（纯字符串操作，无正则）"""
+    if not name:
+        return "unknown"
+    safe = []
+    for ch in name:
+        if ch.isalnum() or ch in '_.-':
+            safe.append(ch)
+        else:
+            safe.append('_')
+    return ''.join(safe).strip('_') or "unknown"
+
+
+# 已知的 UI 后缀（来自 /api/samples 的 name 字段和上传流程）
+# 在清洗芯片型号时剥离这些后缀，避免污染向量库目录名
+_CHIP_UI_SUFFIXES = (
+    " [PDF]",
+    " [SVD]",
+    " [DS]",
+    " (上传)",
+    " (上传芯片)",
+    " [pdf]",
+    " [svd]",
+    " [ds]",
+)
+
+
+def clean_chip_name(name: str) -> str:
+    """清洗芯片名：剥离 UI 后缀（如 [PDF]/[SVD]/(上传)），再做字符级清理
+
+    用于 /api/chat、/api/agent/build 等入口，确保 chip_name 是纯型号
+    （如 "STM32F103xx"），而非前端显示文本（如 "STM32F103xx [PDF]"）。
+    """
+    if not name:
+        return ""
+    cleaned = name.strip()
+    # 反复剥离已知后缀（防止多个后缀叠加）
+    changed = True
+    while changed:
+        changed = False
+        for suffix in _CHIP_UI_SUFFIXES:
+            if cleaned.endswith(suffix):
+                cleaned = cleaned[: -len(suffix)].strip()
+                changed = True
+                break
+    return cleaned
+
+
+# ───────────────────────── 其他配置 ─────────────────────────
 
 @dataclass
 class ServerConfig:
@@ -152,7 +359,7 @@ class CacheConfig:
 
 @dataclass
 class UploadConfig:
-    """上传文件配置"""
+    """上传文件配置（保留用于临时上传缓冲，最终文件会移到 chips 目录）"""
     dir: Path = field(default_factory=lambda: ROOT_DIR / _env("UPLOAD_DIR", "backend/uploads"))
     max_size_mb: int = field(default_factory=lambda: _env_int("UPLOAD_MAX_SIZE_MB", 50))
 
@@ -163,12 +370,42 @@ class UploadConfig:
 
 
 @dataclass
+class LogConfig:
+    """日志系统配置"""
+    dir: Path = field(default_factory=lambda: ROOT_DIR / _env("LOG_DIR", "backend/logs"))
+    to_console: bool = field(default_factory=lambda: _env_bool("LOG_TO_CONSOLE", True))
+    to_file: bool = field(default_factory=lambda: _env_bool("LOG_TO_FILE", True))
+    console_level: str = field(default_factory=lambda: _env("LOG_CONSOLE_LEVEL", "INFO"))
+    file_level: str = field(default_factory=lambda: _env("LOG_FILE_LEVEL", "DEBUG"))
+    max_size_mb: int = field(default_factory=lambda: _env_int("LOG_MAX_SIZE_MB", 5))
+    backup_count: int = field(default_factory=lambda: _env_int("LOG_BACKUP_COUNT", 5))
+    enable_all_log: bool = field(default_factory=lambda: _env_bool("LOG_ENABLE_ALL_LOG", True))
+
+    def __post_init__(self):
+        if isinstance(self.dir, str):
+            self.dir = Path(self.dir)
+        self.dir.mkdir(parents=True, exist_ok=True)
+
+    @property
+    def console_level_value(self) -> int:
+        return getattr(__import__('logging'), self.console_level.upper(), 20)
+
+    @property
+    def file_level_value(self) -> int:
+        return getattr(__import__('logging'), self.file_level.upper(), 10)
+
+
+@dataclass
 class Settings:
-    """EmbView 全局配置"""
+    """EmbView 全局配置（V6）"""
     llm: LLMConfig = field(default_factory=LLMConfig)
+    embedding: EmbeddingConfig = field(default_factory=EmbeddingConfig)
+    translation: TranslationConfig = field(default_factory=TranslationConfig)
+    chips: ChipsConfig = field(default_factory=ChipsConfig)
     server: ServerConfig = field(default_factory=ServerConfig)
     cache: CacheConfig = field(default_factory=CacheConfig)
     upload: UploadConfig = field(default_factory=UploadConfig)
+    log: LogConfig = field(default_factory=LogConfig)
     root_dir: Path = ROOT_DIR
     backend_dir: Path = BACKEND_DIR
 

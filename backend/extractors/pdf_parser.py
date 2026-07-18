@@ -4,7 +4,6 @@ PDF 解析器 - 从芯片手册 PDF 中提取结构化文档
 """
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Dict
@@ -20,12 +19,39 @@ class TextBlock:
     is_bold: bool
     bbox: tuple  # (x0, y0, x1, y1)
 
+    def to_dict(self) -> dict:
+        return {
+            'text': self.text,
+            'page': self.page,
+            'font_size': self.font_size,
+            'is_bold': self.is_bold,
+            'bbox': list(self.bbox) if self.bbox else [0, 0, 0, 0],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> 'TextBlock':
+        bbox = data.get('bbox', [0, 0, 0, 0])
+        return cls(
+            text=data['text'],
+            page=data['page'],
+            font_size=data['font_size'],
+            is_bold=data['is_bold'],
+            bbox=tuple(bbox) if bbox else (0, 0, 0, 0),
+        )
+
 
 @dataclass
 class TableCell:
     text: str
     row: int
     col: int
+
+    def to_dict(self) -> dict:
+        return {'text': self.text, 'row': self.row, 'col': self.col}
+
+    @classmethod
+    def from_dict(cls, data: dict) -> 'TableCell':
+        return cls(text=data['text'], row=data['row'], col=data['col'])
 
 
 @dataclass
@@ -35,6 +61,27 @@ class Table:
     cells: List[TableCell] = field(default_factory=list)
     page: int = 0
     bbox: tuple = (0, 0, 0, 0)
+
+    def to_dict(self) -> dict:
+        return {
+            'page': self.page,
+            'rows': self.rows,
+            'cols': self.cols,
+            'cells': [c.to_dict() for c in self.cells],
+            'bbox': list(self.bbox) if self.bbox else [0, 0, 0, 0],
+            'markdown': self.to_markdown(),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> 'Table':
+        t = cls(
+            page=data.get('page', 0),
+            rows=data['rows'],
+            cols=data['cols'],
+            bbox=tuple(data.get('bbox', [0, 0, 0, 0])) or (0, 0, 0, 0),
+        )
+        t.cells = [TableCell.from_dict(c) for c in data.get('cells', [])]
+        return t
 
     def to_markdown(self) -> str:
         if not self.cells:
@@ -66,6 +113,28 @@ class ChapterNode:
     page_end: int = 0
     children: List["ChapterNode"] = field(default_factory=list)
     parent: Optional["ChapterNode"] = None
+
+    def to_dict(self) -> dict:
+        # parent 不序列化，避免循环引用；反序列化后重建
+        return {
+            'title': self.title,
+            'level': self.level,
+            'page_start': self.page_start,
+            'page_end': self.page_end,
+            'children': [c.to_dict() for c in self.children],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict, parent: Optional["ChapterNode"] = None) -> "ChapterNode":
+        node = cls(
+            title=data['title'],
+            level=data['level'],
+            page_start=data['page_start'],
+            page_end=data.get('page_end', 0),
+            parent=parent,
+        )
+        node.children = [cls.from_dict(c, parent=node) for c in data.get('children', [])]
+        return node
 
     def all_text(self, document: "ParsedDocument") -> str:
         texts = []
@@ -118,32 +187,18 @@ class ParsedDocument:
             page = self._fitz_doc[page_idx]
             tabs = page.find_tables()
             for tab in tabs:
-                try:
-                    df = tab.to_pandas()
-                    rows = len(df)
-                    cols = len(df.columns) if rows > 0 else 0
+                data = tab.extract()
+                if data and data[0]:
+                    rows = len(data)
+                    cols = len(data[0])
                     cells = []
-                    for r in range(rows):
-                        for c in range(cols):
-                            val = str(df.iloc[r, c]) if r < rows and c < cols else ""
-                            cells.append(TableCell(text=str(val), row=r, col=c))
+                    for r, row in enumerate(data):
+                        for c, val in enumerate(row):
+                            cells.append(TableCell(text=str(val or ""), row=r, col=c))
                     if cells:
                         tbl = Table(rows=rows, cols=cols, cells=cells, page=page_idx, bbox=tab.bbox)
                         self.tables.append(tbl)
                         self._table_page_index.setdefault(page_idx, []).append(tbl)
-                except Exception:
-                    data = tab.extract()
-                    if data and data[0]:
-                        rows = len(data)
-                        cols = len(data[0])
-                        cells = []
-                        for r, row in enumerate(data):
-                            for c, val in enumerate(row):
-                                cells.append(TableCell(text=str(val or ""), row=r, col=c))
-                        if cells:
-                            tbl = Table(rows=rows, cols=cols, cells=cells, page=page_idx, bbox=tab.bbox)
-                            self.tables.append(tbl)
-                            self._table_page_index.setdefault(page_idx, []).append(tbl)
         except Exception:
             pass
 
@@ -163,6 +218,45 @@ class ParsedDocument:
                     return found
             return None
         return search(self.chapter_tree)
+
+    def get_page_text(self, page: int) -> str:
+        """获取单页文本。优先用 fitz 句柄（更准确），否则用已解析的 text_blocks 拼接。"""
+        if self._fitz_doc is not None:
+            try:
+                return self._fitz_doc[page].get_text()
+            except Exception:
+                pass
+        # 回退：用 text_blocks 按页拼接
+        self._build_page_index()
+        blocks = self._page_index.get(page, [])
+        return "\n".join(b.text for b in blocks)
+
+    def to_dict(self) -> dict:
+        """序列化，脱离 fitz 句柄"""
+        return {
+            'pdf_path': self.pdf_path,
+            'total_pages': self.total_pages,
+            'title': self.title,
+            'text_blocks': [b.to_dict() for b in self.text_blocks],
+            'tables': [t.to_dict() for t in self.tables],
+            'chapter_tree': [c.to_dict() for c in self.chapter_tree],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> 'ParsedDocument':
+        """从字典重建，无需 fitz"""
+        doc = cls.__new__(cls)
+        doc.pdf_path = data['pdf_path']
+        doc.total_pages = data['total_pages']
+        doc.title = data.get('title', '')
+        doc.text_blocks = [TextBlock.from_dict(b) for b in data.get('text_blocks', [])]
+        doc.tables = [Table.from_dict(t) for t in data.get('tables', [])]
+        doc.chapter_tree = [ChapterNode.from_dict(c) for c in data.get('chapter_tree', [])]
+        doc._page_index = {}
+        doc._table_page_index = {}
+        doc._fitz_doc = None  # 重建后无 fitz 句柄
+        doc._table_pages_extracted = set()
+        return doc
 
     def get_flat_chapters(self) -> List[ChapterNode]:
         result = []
@@ -194,6 +288,19 @@ class PDFParser:
             total_pages=len(self.doc),
             title=Path(pdf_path).stem,
         )
+
+    @classmethod
+    def from_stream(cls, pdf_bytes: bytes, pdf_path: str = "<stream>") -> 'PDFParser':
+        """从字节流解析，不依赖文件路径"""
+        parser = cls.__new__(cls)
+        parser.pdf_path = pdf_path
+        parser.doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+        parser.parsed = ParsedDocument(
+            pdf_path=pdf_path,
+            total_pages=len(parser.doc),
+            title=Path(pdf_path).stem,
+        )
+        return parser
 
     def parse(self) -> ParsedDocument:
         self._extract_text_blocks()
@@ -229,16 +336,15 @@ class PDFParser:
             try:
                 tabs = page.find_tables()
                 for tab in tabs:
-                    try:
-                        df = tab.to_pandas()
-                        rows = len(df)
-                        cols = len(df.columns) if rows > 0 else 0
+                    data = tab.extract()
+                    if data and data[0]:
+                        rows = len(data)
+                        cols = len(data[0])
                         cells = []
-                        for r in range(rows):
-                            for c in range(cols):
-                                val = str(df.iloc[r, c]) if r < rows and c < cols else ""
+                        for r, row in enumerate(data):
+                            for c, val in enumerate(row):
                                 cells.append(TableCell(
-                                    text=str(val),
+                                    text=str(val or ""),
                                     row=r,
                                     col=c,
                                 ))
@@ -250,27 +356,6 @@ class PDFParser:
                                 page=page_idx,
                                 bbox=tab.bbox,
                             ))
-                    except Exception:
-                        data = tab.extract()
-                        if data and data[0]:
-                            rows = len(data)
-                            cols = len(data[0])
-                            cells = []
-                            for r, row in enumerate(data):
-                                for c, val in enumerate(row):
-                                    cells.append(TableCell(
-                                        text=str(val or ""),
-                                        row=r,
-                                        col=c,
-                                    ))
-                            if cells:
-                                self.parsed.tables.append(Table(
-                                    rows=rows,
-                                    cols=cols,
-                                    cells=cells,
-                                    page=page_idx,
-                                    bbox=tab.bbox,
-                                ))
             except Exception:
                 continue
 
@@ -392,8 +477,12 @@ class PDFParser:
         return font_headings
 
     def _detect_numbered_headings(self) -> List[Dict]:
-        pattern = re.compile(r'^(\d+(?:\.\d+){1,5})\s+(.+)')
-        appendix_pat = re.compile(r'^(Appendix\s+\w+)\s+(.+)', re.IGNORECASE)
+        """检测编号标题（纯字符串操作，无正则）
+
+        识别格式：
+        - "N.N.N 标题文本" （编号章节，至少1个点）
+        - "Appendix X 标题文本" （附录）
+        """
         headings = []
         seen = set()
         for block in self.parsed.text_blocks:
@@ -402,20 +491,38 @@ class PDFParser:
                 continue
             if text.endswith('.') or text.endswith(','):
                 continue
-            m = pattern.match(text)
+
             level = None
-            if m:
-                num = m.group(1)
+
+            # 尝试解析编号标题 "N.N.N 标题"
+            # 收集开头的数字和点
+            idx = 0
+            has_dot = False
+            while idx < len(text) and (text[idx].isdigit() or text[idx] == '.'):
+                if text[idx] == '.':
+                    has_dot = True
+                idx += 1
+
+            if has_dot and idx > 2 and idx < len(text) and text[idx] == ' ':
+                num = text[:idx]
                 level = num.count('.') + 1
                 if level > 5 or level < 2:
-                    continue
-                title_text = m.group(2)
-                if title_text[0].islower() and not title_text[0].isdigit():
-                    continue
-            else:
-                am = appendix_pat.match(text)
-                if am:
-                    level = 1
+                    level = None
+                else:
+                    title_text = text[idx + 1:].strip()
+                    if title_text and title_text[0].islower() and not title_text[0].isdigit():
+                        level = None
+
+            # 尝试解析附录标题 "Appendix X 标题"
+            if level is None:
+                lower_text = text.lower()
+                if lower_text.startswith('appendix '):
+                    rest = text[9:]  # skip "appendix "
+                    # 跳过附录标识（字母+空格）
+                    sp_idx = rest.find(' ')
+                    if sp_idx > 0 and sp_idx < len(rest) - 1:
+                        level = 1
+
             if level is None:
                 continue
             key = (block.page, text[:80])

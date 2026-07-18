@@ -1,0 +1,1003 @@
+"""
+多Agent RAG 引擎 (V3 + V4)
+
+V3: 三Agent架构
+  - CoordinatorAgent: 问题分析、任务分解、结果汇总
+  - PdfSpecialistAgent: PDF章节深度检索专家
+  - JsonSpecialistAgent: JSON结构化数据查询专家
+
+V4: 答案验证闭环
+  - AnswerVerifier: 关键断言提取、多源交叉验证、置信度评分
+
+工作流程：
+  用户问题 → 协调Agent分析 → 简单问题直接路由 / 复杂问题分解
+    → 专家Agent检索 → 结果汇总 → 答案验证 → 返回（含置信度）
+"""
+from __future__ import annotations
+
+import json
+import re
+import traceback
+from dataclasses import dataclass, field
+from typing import List, Dict, Any, Optional, Generator
+
+# 日志（懒导入）
+_log = None
+def _get_log():
+    global _log
+    if _log is None:
+        try:
+            from logger import get_logger
+            _log = get_logger('chat', 'multi_agent')
+        except Exception:
+            import logging
+            _log = logging.getLogger('embview.chat.multi_agent')
+    return _log
+
+from langchain_openai import ChatOpenAI
+from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
+
+from .agentic_rag import (
+    PdfKnowledgeIndex,
+    JsonKnowledgeIndex,
+    AgentEvent,
+    ToolResult,
+)
+from .common import (
+    create_chat_openai,
+    parse_json_robust,
+    rewrite_query_cn_to_en,
+    clean_stop_words,
+)
+
+
+# ───────────────────────── 数据结构 ─────────────────────────
+
+@dataclass
+class SubTask:
+    """子任务"""
+    agent: str          # "pdf" / "json"
+    query: str          # 子查询
+    reason: str = ""    # 分配原因
+
+
+@dataclass
+class SpecialistResult:
+    """专家Agent检索结果"""
+    agent: str          # "pdf" / "json"
+    query: str
+    output: str = ""    # 检索结果文本
+    sources: List[Dict] = field(default_factory=list)
+    top_score: float = 0.0
+
+
+@dataclass
+class VerificationResult:
+    """V4 答案验证结果"""
+    confidence: float = 0.0          # 0-1
+    level: str = "medium"            # high / medium / low
+    assertions: List[Dict] = field(default_factory=list)  # 提取的断言
+    verified_count: int = 0
+    unverified_count: int = 0
+    cross_verified: bool = False     # 是否多源交叉验证通过
+    issues: List[str] = field(default_factory=list)
+
+
+# ───────────────────────── V3: 协调Agent ─────────────────────────
+
+class CoordinatorAgent:
+    """协调Agent - 问题分析、任务分解、结果汇总"""
+
+    ANALYZE_PROMPT = """你是一个嵌入式芯片手册查询系统的协调Agent。
+
+你的任务是分析用户问题，决定如何分配检索任务。
+
+分析规则：
+1. 简单问题（单一事实查询，如"GPIOA基地址"）→ 直接路由到合适的专家
+2. 复杂问题（多方面查询，如"GPIOA有哪些寄存器及各自作用"）→ 分解为子任务
+3. 关键词查询（含明确外设名/寄存器名/型号/地址/标识符，如"USART1的CR1寄存器"、"EXTI0"、"0x40010800"）→ 同时路由到 pdf_keyword 做精确匹配
+
+可分配的专家：
+- pdf: 语义检索，擅长查找手册章节、功能描述、原理说明（带页码）
+- pdf_keyword: 关键词精确匹配，擅长定位含特定外设名/寄存器名/型号/地址的章节
+- json: 擅长查询精确的寄存器地址、位域定义、外设列表等结构化数据
+
+分配建议：
+- 含明确标识符（如 USART1、GPIOA、CR1、EXTI0、0x40010800）→ 加 pdf_keyword
+- 模糊概念/原理性问题（如"时钟树如何工作"）→ 用 pdf 语义检索
+- 精确数据查询（地址/位域/寄存器列表）→ 用 json
+- 复杂问题可同时分配多个专家
+
+输出格式（严格JSON）：
+{
+  "type": "simple" | "complex",
+  "tasks": [
+    {"agent": "pdf" | "pdf_keyword" | "json", "query": "子查询内容", "reason": "分配原因"}
+  ]
+}
+
+示例：
+问题: "GPIOA基地址是多少"
+输出: {"type": "simple", "tasks": [{"agent": "json", "query": "GPIOA基地址", "reason": "精确地址查询"}]}
+
+问题: "USART1的CR1寄存器在第几页，作用是什么"
+输出: {"type": "complex", "tasks": [
+  {"agent": "json", "query": "USART1 CR1寄存器", "reason": "查寄存器结构"},
+  {"agent": "pdf", "query": "USART1 CR1寄存器功能描述", "reason": "语义查手册作用"},
+  {"agent": "pdf_keyword", "query": "USART1 CR1", "reason": "关键词精确定位含USART1和CR1的章节"}
+]}
+
+问题: "EXTI0中断怎么配置"
+输出: {"type": "complex", "tasks": [
+  {"agent": "pdf", "query": "EXTI0中断配置方法", "reason": "语义查配置流程"},
+  {"agent": "pdf_keyword", "query": "EXTI0", "reason": "关键词定位EXTI0相关章节"}
+]}
+
+只输出JSON，不要其他内容。"""
+
+    AGGREGATE_PROMPT = """你是一个嵌入式芯片手册查询系统的助手。请基于以下检索结果，用自然流畅的中文回答用户问题。
+
+回答要求：
+1. **自然语言回答**：像专业工程师解答问题一样，组织通顺的语句，不要罗列检索片段
+2. **只使用检索结果中的信息**：不要凭记忆编造，不要添加检索结果中没有的内容
+3. **引用页码**：提到手册内容时附上页码，格式 [第N页] 或 [第N-M页]。**重要：只有标注了页码的 PDF 专家结果才能附页码；JSON/数据专家结果是结构化数据，没有页码信息，绝对不要为这些信息附页码（不要编造页码）**
+4. **结构清晰**：复杂问题用分点/小标题组织，简单问题直接回答
+5. **冲突标注**：不同来源信息有冲突时，明确标注差异
+6. **诚实说明**：信息不完整时，明确说明哪些部分未找到，不要臆测
+7. **聚焦问题**：回答要紧扣用户问题，不要泛泛而谈
+
+用户问题: {question}
+
+检索结果:
+{results}
+
+请基于以上检索结果生成最终回答（中文）："""
+
+    def __init__(self, llm: ChatOpenAI):
+        self.llm = llm
+
+    def analyze(self, query: str, chip_name: str = "", pdf_name: str = "") -> List[SubTask]:
+        """分析问题，返回子任务列表"""
+        context = ""
+        if chip_name:
+            context += f"\n当前芯片: {chip_name}"
+        if pdf_name:
+            context += f"\n当前PDF: {pdf_name}"
+
+        messages = [
+            SystemMessage(content=self.ANALYZE_PROMPT),
+            HumanMessage(content=f"问题: {query}{context}"),
+        ]
+
+        try:
+            response = self.llm.invoke(messages)
+            output = response.content if hasattr(response, 'content') else str(response)
+            data = parse_json_robust(output)
+
+            if data and "tasks" in data:
+                tasks = []
+                for t in data["tasks"]:
+                    tasks.append(SubTask(
+                        agent=t.get("agent", "pdf"),
+                        query=t.get("query", query),
+                        reason=t.get("reason", ""),
+                    ))
+                if tasks:
+                    return tasks
+
+            _get_log().warning("[Coordinator] 任务解析失败，使用默认双路检索")
+        except Exception as e:
+            _get_log().error("[Coordinator] 分析异常: %s", e, exc_info=True)
+
+        # 默认 fallback：pdf + json + (含明确关键词时) pdf_keyword
+        return self._default_tasks(query)
+
+    @staticmethod
+    def _default_tasks(query: str) -> List[SubTask]:
+        """LLM 分析失败时的默认任务分配
+
+        策略：
+        - 总是 pdf + json 双路检索
+        - 若 query 含明确关键词（外设名/寄存器名/地址/型号），追加 pdf_keyword
+        """
+        tasks = [
+            SubTask(agent="pdf", query=query, reason="默认PDF语义检索"),
+            SubTask(agent="json", query=query, reason="默认JSON检索"),
+        ]
+        # 简单关键词检测：含大写英文标识符或十六进制地址时，追加关键词检索
+        # 注意：用 lookbehind/lookahead 代替 \b（\b 在 Unicode 下把中文当单词字符）
+        if query and (
+            re.search(r'(?<![A-Za-z0-9_])[A-Z][A-Z0-9_]{1,}(?![A-Za-z0-9_])', query)  # GPIOA, USART1, CR1
+            or re.search(r'0x[0-9A-Fa-f_]+', query)       # 0x40010800
+        ):
+            tasks.append(SubTask(
+                agent="pdf_keyword",
+                query=query,
+                reason="检测到明确标识符，关键词精确定位",
+            ))
+        return tasks
+
+    def aggregate(self, query: str, results: List[SpecialistResult]) -> str:
+        """汇总专家结果，生成最终答案（V6: 总是用 LLM 合成，不直接返回原始检索输出）"""
+        if not results:
+            return "未找到相关信息。"
+
+        # 过滤掉空结果
+        valid_results = [r for r in results if r.output and "未找到" not in r.output]
+        if not valid_results:
+            return "未找到相关信息。"
+
+        # V6: 总是用 LLM 合成答案，不直接返回原始检索输出
+        # （原始输出包含【PDF专家】等格式化文本，不是自然语言回答）
+        # V6.2: 标注每个专家来源是否有页码信息，防止 LLM 为 JSON 数据幻觉页码
+        results_text = ""
+        for i, r in enumerate(valid_results, 1):
+            if r.agent in ("pdf", "pdf_keyword"):
+                src_note = "PDF手册内容（含页码，可引用）"
+            elif r.agent == "json":
+                src_note = "结构化数据（无页码信息，禁止附页码）"
+            else:
+                src_note = "其他来源"
+            results_text += f"\n--- 专家{i}: {r.agent.upper()} (查询: {r.query}) [{src_note}] ---\n"
+            results_text += r.output + "\n"
+
+        messages = [
+            SystemMessage(content=self.AGGREGATE_PROMPT.format(
+                question=query,
+                results=results_text,
+            )),
+        ]
+
+        try:
+            response = self.llm.invoke(messages)
+            return response.content if hasattr(response, 'content') else str(response)
+        except Exception as e:
+            # 汇总失败，拼接原始结果
+            _get_log().warning("[Coordinator] 汇总失败: %s", e, exc_info=True)
+            return "\n\n".join(r.output for r in valid_results if r.output)
+
+
+# ───────────────────────── V3: PDF专家Agent ─────────────────────────
+
+class PdfSpecialistAgent:
+    """PDF专家Agent - 深度章节检索（直接调用索引，无 LLM ReAct 循环）"""
+
+    def __init__(self, pdf_index: PdfKnowledgeIndex):
+        self.pdf_index = pdf_index
+
+    def search(self, query: str, pdf_name: str = "") -> SpecialistResult:
+        """执行PDF检索"""
+        result = SpecialistResult(agent="pdf", query=query)
+
+        # 第一轮检索
+        results = self.pdf_index.search(query, top_k=5, pdf_filter=pdf_name)
+        if not results:
+            result.output = "【PDF专家】未找到相关章节。"
+            return result
+
+        top_score = results[0].get("score", 0.0)
+        result.top_score = top_score
+
+        # 构建输出
+        lines = [f"【PDF专家】查询: {query}", f"命中数: {len(results)}", f"最高相关度: {top_score:.2f}", ""]
+        for i, r in enumerate(results, 1):
+            title = r.get("title", "未知")
+            ps = r.get("page_start", 0)
+            pe = r.get("page_end", 0)
+            content = r.get("content", "")[:300]
+            page_str = f"第{ps}-{pe}页" if ps != pe else f"第{ps}页"
+            lines.append(f"[{i}] {title} ({page_str})\n    摘要: {content}")
+            result.sources.append({
+                "title": title,
+                "page_start": ps,
+                "page_end": pe,
+                "pdf_name": r.get("pdf_name", pdf_name),
+                "chapter_id": r.get("chapter_id", ""),
+                "content": r.get("content", ""),
+                "score": round(r.get("score", top_score), 2),
+            })
+
+        # 低分时自动改写再搜一次
+        if top_score < 0.5:
+            rewritten = self._rewrite_query(query)
+            if rewritten != query:
+                lines.append(f"\n--- 自动改写检索: {rewritten} ---")
+                results2 = self.pdf_index.search(rewritten, top_k=3, pdf_filter=pdf_name)
+                if results2:
+                    for i, r in enumerate(results2, 1):
+                        title = r.get("title", "未知")
+                        ps = r.get("page_start", 0)
+                        pe = r.get("page_end", 0)
+                        content = r.get("content", "")[:200]
+                        page_str = f"第{ps}-{pe}页" if ps != pe else f"第{ps}页"
+                        lines.append(f"[改写{i}] {title} ({page_str})\n    摘要: {content}")
+                        result.sources.append({
+                            "title": title,
+                            "page_start": ps,
+                            "page_end": pe,
+                            "pdf_name": r.get("pdf_name", pdf_name),
+                            "chapter_id": r.get("chapter_id", ""),
+                            "content": r.get("content", ""),
+                            "score": round(r.get("score", 0), 2),
+                        })
+                    if results2[0].get("score", 0) > top_score:
+                        result.top_score = results2[0].get("score", 0)
+
+        result.output = "\n".join(lines)
+        return result
+
+    def _rewrite_query(self, query: str) -> str:
+        """改写query（使用公共术语映射表）"""
+        expanded = rewrite_query_cn_to_en(query)
+        if expanded != query:
+            return expanded
+        return query + " register"
+
+
+# ───────────────────────── V3: JSON专家Agent ─────────────────────────
+
+class JsonSpecialistAgent:
+    """JSON专家Agent - 结构化数据查询（直接调用索引，无 LLM ReAct 循环）"""
+
+    def __init__(self, json_index: JsonKnowledgeIndex):
+        self.json_index = json_index
+
+    def search(self, query: str, chip_name: str = "") -> SpecialistResult:
+        """执行JSON检索"""
+        result = SpecialistResult(agent="json", query=query)
+
+        # 去冗余词
+        clean_query = self._clean_query(query)
+        results = self.json_index.search(clean_query, top_k=5, chip_filter=chip_name)
+
+        if not results:
+            # 尝试原始query
+            results = self.json_index.search(query, top_k=5, chip_filter=chip_name)
+
+        if not results:
+            result.output = "【数据专家】未找到相关结构化数据。"
+            return result
+
+        top_score = results[0].get("score", 0.0)
+        result.top_score = top_score
+
+        lines = [f"【数据专家】查询: {query}", f"命中数: {len(results)}", f"最高相关度: {top_score:.2f}", ""]
+        for i, r in enumerate(results, 1):
+            meta = r.get("metadata", {})
+            ctype = meta.get("chunk_type", "")
+            periph = meta.get("peripheral_name", "")
+            reg = meta.get("register_name", "")
+            content = r.get("content", "")[:300]
+            label = ctype
+            if periph:
+                label += f"/{periph}"
+            if reg:
+                label += f"/{reg}"
+            lines.append(f"[{i}] {label}\n    {content}")
+            result.sources.append({
+                "type": ctype,
+                "peripheral": periph,
+                "register": reg,
+                "content": r.get("content", ""),
+                "score": round(r.get("score", 0), 2),
+            })
+
+        result.output = "\n".join(lines)
+        return result
+
+    def _clean_query(self, query: str) -> str:
+        """去除冗余词，提高JSON检索精度"""
+        return clean_stop_words(query)
+
+
+# ───────────────────────── V6.1: PDF关键词专家Agent ─────────────────────────
+
+class PdfKeywordSpecialist:
+    """PDF关键词检索专家（V6.1 新增）
+
+    与 PdfSpecialistAgent（语义检索）互补：
+    - 语义检索擅长模糊概念匹配（如"时钟树如何工作"）
+    - 关键词检索擅长精确标识符匹配（如"USART1"、"CR1"、"0x40010800"）
+
+    工作流程：
+    1. 从用户 query 中抽取关键词（外设名/寄存器名/地址/型号/英文标识符）
+    2. 调用 PdfKnowledgeIndex.keyword_search() 做精确字符串包含匹配
+    3. 返回命中的章节块，按命中关键词数排序
+    """
+
+    # 关键词抽取正则（纯字符串规则，无 LLM 调用，速度快）
+    # 注意：Python 3 的 \b 在 Unicode 模式下把中文字符视为单词字符，
+    # 因此 "USART1的CR1" 中 USART1 和 的 之间没有词边界，\b 不生效。
+    # 改用 lookbehind/lookahead：以非 ASCII 字母数字作为边界。
+    # 1. 十六进制地址：0x40010800, 0x4001_0800
+    _RE_HEX_ADDR = re.compile(r'0x[0-9A-Fa-f_]+')
+    # 2. 英文标识符：GPIOA, USART1, CR1, EXTI0, SPI2, TIM3（大写字母开头+可选数字）
+    #    至少2字符，避免误匹配 "a" / "I"
+    #    边界：左边不能是 ASCII 字母数字下划线，右边同理（这样中文字符可作为自然边界）
+    _RE_EN_TOKEN = re.compile(r'(?<![A-Za-z0-9_])[A-Z][A-Z0-9_]{1,20}(?![A-Za-z0-9_])')
+    # 3. 型号名：STM32F103C8T6, GD32F103, CH32V307
+    _RE_CHIP_MODEL = re.compile(r'(?<![A-Za-z0-9_])(?:STM32|GD32|CH32|ESP32|nRF|ATmega|ATSAM)[A-Za-z0-9]*(?![A-Za-z0-9_])')
+    # 4. 寄存器名带通配：GPIOx_CRL, USART_CR1
+    _RE_REG_NAME = re.compile(r'(?<![A-Za-z0-9_])[A-Z][A-Za-z]+_[A-Z0-9]+(?![A-Za-z0-9_])')
+    # 停用词（避免把寄存器类型当关键词）
+    _STOP_TOKENS = {"CR", "GPIO", "USART", "SPI", "I2C", "UART", "TIM", "ADC", "DAC",
+                    "DMA", "RCC", "PWR", "USB", "CAN", "RTC", "EXTI", "FLASH"}
+
+    def __init__(self, pdf_index: PdfKnowledgeIndex):
+        self.pdf_index = pdf_index
+
+    def search(self, query: str, pdf_name: str = "") -> SpecialistResult:
+        """执行关键词检索
+
+        Args:
+            query: 用户子查询（已由 Coordinator 分配，通常含明确标识符）
+            pdf_name: PDF 名过滤（仅全局库生效）
+        """
+        result = SpecialistResult(agent="pdf_keyword", query=query)
+
+        # 抽取关键词
+        keywords = self._extract_keywords(query)
+        if not keywords:
+            result.output = "【关键词专家】未从查询中抽取出可用关键词。"
+            return result
+
+        # 调用关键词检索（mode=best：按命中数排序）
+        hits = self.pdf_index.keyword_search(
+            keywords=keywords,
+            top_k=5,
+            pdf_filter=pdf_name,
+            mode="best",
+        )
+
+        if not hits:
+            result.output = f"【关键词专家】关键词 {keywords} 未命中任何章节。"
+            return result
+
+        top_score = hits[0].get("score", 0.0)
+        result.top_score = top_score
+
+        lines = [
+            f"【关键词专家】查询: {query}",
+            f"抽取关键词: {keywords}",
+            f"命中数: {len(hits)}",
+            f"最高命中分: {top_score:.2f}",
+            "",
+        ]
+        for i, r in enumerate(hits, 1):
+            title = r.get("title", "未知")
+            ps = r.get("page_start", 0)
+            pe = r.get("page_end", 0)
+            content = r.get("content", "")[:300]
+            hit_kws = r.get("hit_keywords", [])
+            hit_count = r.get("hit_count", 0)
+            page_str = f"第{ps}-{pe}页" if ps != pe else f"第{ps}页"
+            lines.append(
+                f"[{i}] {title} ({page_str}) 命中{hit_count}/{len(keywords)}词: {hit_kws}\n"
+                f"    摘要: {content}"
+            )
+            result.sources.append({
+                "title": title,
+                "page_start": ps,
+                "page_end": pe,
+                "pdf_name": r.get("pdf_name", pdf_name),
+                "chapter_id": r.get("chapter_id", ""),
+                "content": r.get("content", ""),
+                "score": round(r.get("score", top_score), 2),
+                "hit_keywords": hit_kws,
+                "match_type": "keyword",
+            })
+
+        result.output = "\n".join(lines)
+        return result
+
+    def _extract_keywords(self, query: str) -> List[str]:
+        """从查询中抽取关键词（纯规则，无 LLM）
+
+        抽取策略：
+        1. 十六进制地址（0x40010800）
+        2. 芯片型号（STM32F103C8T6）
+        3. 英文标识符（GPIOA, USART1, CR1, EXTI0）
+        4. 寄存器名（GPIOx_CRL, USART_CR1）
+        5. 中文术语中嵌入的英文缩写（如"GPIOA的基地址"中的 GPIOA）
+
+        Returns:
+            去重后的关键词列表（按长度降序）
+        """
+        if not query:
+            return []
+
+        keywords: List[str] = []
+        # 去重用 set
+        seen = set()
+
+        def _add(kw: str):
+            kw = kw.strip()
+            if not kw or len(kw) < 2:
+                return
+            if kw in seen:
+                return
+            # 过滤纯类型词（如单独的 "GPIO"、"USART"），但保留 "GPIOA"、"USART1"
+            if kw in self._STOP_TOKENS:
+                return
+            seen.add(kw)
+            keywords.append(kw)
+
+        # 1. 十六进制地址
+        for m in self._RE_HEX_ADDR.findall(query):
+            _add(m)
+
+        # 2. 芯片型号
+        for m in self._RE_CHIP_MODEL.findall(query):
+            _add(m)
+
+        # 3. 寄存器名（含下划线，如 GPIOx_CRL、USART_CR1）
+        for m in self._RE_REG_NAME.findall(query):
+            _add(m)
+
+        # 4. 英文标识符（GPIOA, USART1, CR1, EXTI0）
+        for m in self._RE_EN_TOKEN.findall(query):
+            _add(m)
+
+        # 按长度降序（长词优先匹配，避免短词污染）
+        keywords.sort(key=len, reverse=True)
+        return keywords
+
+
+# ───────────────────────── V4: 答案验证器 ─────────────────────────
+
+class AnswerVerifier:
+    """V4 答案验证器 - 关键断言提取 + 多源交叉验证 + 置信度评分"""
+
+    EXTRACT_PROMPT = """从以下回答中提取可验证的关键断言。
+
+回答:
+{answer}
+
+提取规则：
+1. 提取具体的事实声明（地址、页码、寄存器名、位宽等）
+2. 忽略主观描述和推理
+3. 每个断言要简洁
+
+输出格式（严格JSON）：
+{{
+  "assertions": [
+    {{"claim": "GPIOA基地址是0x40000000", "type": "address"}},
+    {{"claim": "CRL寄存器在第35页", "type": "page"}}
+  ]
+}}
+
+只输出JSON。"""
+
+    def __init__(self, llm: ChatOpenAI):
+        self.llm = llm
+
+    def verify(self, answer: str, sources: List[Dict]) -> VerificationResult:
+        """验证答案，返回验证结果"""
+        result = VerificationResult()
+
+        if not answer or not sources:
+            result.confidence = 0.3
+            result.level = "low"
+            result.issues.append("缺少答案或来源数据")
+            return result
+
+        # 1. 提取关键断言
+        assertions = self._extract_assertions(answer)
+        result.assertions = assertions
+
+        if not assertions:
+            # 无法提取断言，基于检索质量评分
+            avg_score = self._avg_source_score(sources)
+            result.confidence = avg_score * 0.8
+            result.level = self._score_to_level(result.confidence)
+            result.issues.append("未提取到可验证断言，置信度基于检索质量")
+            return result
+
+        # 2. 逐条验证断言
+        sources_text = self._sources_to_text(sources)
+        for assertion in assertions:
+            claim = assertion.get("claim", "")
+            if self._verify_claim(claim, sources_text):
+                result.verified_count += 1
+            else:
+                result.unverified_count += 1
+
+        # 3. 多源交叉验证
+        pdf_sources = [s for s in sources if s.get("page_start") or s.get("title")]
+        json_sources = [s for s in sources if s.get("type") or s.get("peripheral")]
+        if pdf_sources and json_sources:
+            result.cross_verified = True
+            # 交叉验证加分
+        elif len(sources) >= 2:
+            result.cross_verified = True
+
+        # 4. 计算置信度
+        total = result.verified_count + result.unverified_count
+        if total > 0:
+            verify_ratio = result.verified_count / total
+        else:
+            verify_ratio = 0.5
+
+        avg_score = self._avg_source_score(sources)
+        # 置信度 = 断言验证率(60%) + 检索质量(30%) + 交叉验证(10%)
+        result.confidence = verify_ratio * 0.6 + avg_score * 0.3 + (0.1 if result.cross_verified else 0.0)
+        result.confidence = min(result.confidence, 1.0)
+        result.level = self._score_to_level(result.confidence)
+
+        # 5. 记录问题
+        if result.unverified_count > 0:
+            result.issues.append(f"{result.unverified_count}条断言未在来源中找到验证")
+        if avg_score < 0.4:
+            result.issues.append(f"检索质量偏低(平均{avg_score:.2f})")
+
+        return result
+
+    def _extract_assertions(self, answer: str) -> List[Dict]:
+        """用LLM提取关键断言（纯 LLM，无正则 fallback）"""
+        try:
+            messages = [
+                SystemMessage(content=self.EXTRACT_PROMPT.format(answer=answer[:2000])),
+            ]
+            response = self.llm.invoke(messages)
+            output = response.content if hasattr(response, 'content') else str(response)
+            output = output.strip()
+
+            data = parse_json_robust(output)
+            if data and "assertions" in data:
+                return data["assertions"]
+        except Exception as e:
+            _get_log().warning("[Verifier] 断言提取异常: %s", e, exc_info=True)
+        return []
+
+    def _verify_claim(self, claim: str, sources_text: str) -> bool:
+        """验证单个断言是否被来源支持（纯 LLM 语义判断，无正则）
+
+        对于明确的事实性断言（地址、页码、寄存器名），用字符串包含检查做快速通道；
+        其余断言交给 LLM 做语义判断。
+        """
+        claim_lower = claim.lower().strip()
+        sources_lower = sources_text.lower()
+
+        # 快速通道 1：地址（0x 开头的十六进制串）- 纯字符串包含
+        for token in claim_lower.split():
+            if token.startswith('0x') and len(token) >= 6:
+                if token in sources_lower:
+                    return True
+
+        # 快速通道 2：页码 "第N页" - 纯字符串包含
+        if '第' in claim and '页' in claim:
+            # 提取 "第" 和 "页" 之间的数字
+            idx_di = claim.find('第')
+            idx_ye = claim.find('页', idx_di)
+            if idx_di >= 0 and idx_ye > idx_di:
+                page_str = claim[idx_di + 1:idx_ye].strip()
+                if page_str.isdigit() and page_str in sources_text:
+                    return True
+
+        # 快速通道 3：全大写标识符（寄存器名/外设名）- 纯字符串包含
+        for token in claim.split():
+            cleaned = token.strip('.,;:()[]')
+            if len(cleaned) >= 3 and cleaned.isupper() and any(c.isalpha() for c in cleaned):
+                if cleaned.lower() in sources_lower:
+                    return True
+
+        # 语义判断：交给 LLM 判断断言是否被来源支持
+        try:
+            verify_prompt = (
+                f"判断以下断言是否被来源文本支持。只需回答 true 或 false。\n\n"
+                f"断言: {claim}\n\n"
+                f"来源文本（截取）:\n{sources_text[:1500]}\n\n"
+                f"回答格式（JSON）: {{\"supported\": true}} 或 {{\"supported\": false}}"
+            )
+            messages = [
+                SystemMessage(content="你是事实核查助手。判断断言是否被来源文本支持。"),
+                HumanMessage(content=verify_prompt),
+            ]
+            response = self.llm.invoke(messages)
+            output = response.content if hasattr(response, 'content') else str(response)
+            data = parse_json_robust(output)
+            if data and "supported" in data:
+                return bool(data["supported"])
+        except Exception:
+            pass
+
+        # 最终 fallback：纯字符串包含
+        return claim_lower[:30] in sources_lower if len(claim_lower) > 10 else claim_lower in sources_lower
+
+    def _sources_to_text(self, sources: List[Dict]) -> str:
+        """将来源转为文本用于验证（包含真实检索内容，便于断言校验）"""
+        parts = []
+        for s in sources:
+            if s.get("title"):
+                parts.append(s["title"])
+            if s.get("page_start"):
+                parts.append(f"第{s['page_start']}页")
+            if s.get("peripheral"):
+                parts.append(s["peripheral"])
+            if s.get("register"):
+                parts.append(s["register"])
+            if s.get("type"):
+                parts.append(s["type"])
+            # 关键：纳入真实检索内容（截断到 800 字以控制长度）
+            content = s.get("content", "")
+            if content:
+                parts.append(content[:800])
+        return " ".join(parts)
+
+    def _avg_source_score(self, sources: List[Dict]) -> float:
+        """计算来源平均分"""
+        scores = [s.get("score", 0) for s in sources if s.get("score")]
+        return sum(scores) / len(scores) if scores else 0.5
+
+    def _score_to_level(self, score: float) -> str:
+        if score >= 0.75:
+            return "high"
+        elif score >= 0.45:
+            return "medium"
+        else:
+            return "low"
+
+
+# ───────────────────────── V3+V4: 多Agent RAG 引擎 ─────────────────────────
+
+class MultiAgentRAGEngine:
+    """多Agent RAG 引擎
+
+    V3: 协调Agent + PDF专家 + JSON专家
+    V4: 答案验证闭环
+
+    SSE 事件流兼容 V2 AgenticRAGEngine 接口（thinking/tool_call/tool_result/answer/source/done）。
+    """
+
+    def __init__(
+        self,
+        pdf_index: PdfKnowledgeIndex,
+        json_index: JsonKnowledgeIndex,
+        llm_model: str = "",
+        api_key: str = "",
+        base_url: str = "",
+        temperature: float = 0.3,
+    ):
+        self.pdf_index = pdf_index
+        self.json_index = json_index
+        self.llm_model = llm_model
+        self.api_key = api_key
+        self.base_url = base_url
+        self.temperature = temperature
+        self._llm = None
+        # V6.1: 标记索引是从磁盘加载还是新建（用于区分"加载"和"重新嵌入"）
+        self.loaded_from_disk: bool = False
+        # 索引来源信息（pdf/json 各自的来源：loaded / built / empty）
+        self.index_source: Dict[str, str] = {"pdf": "empty", "json": "empty"}
+
+    def _get_llm(self) -> ChatOpenAI:
+        """延迟初始化 ChatOpenAI"""
+        if self._llm is None:
+            self._llm = create_chat_openai(
+                model=self.llm_model,
+                api_key=self.api_key,
+                base_url=self.base_url,
+                temperature=self.temperature,
+            )
+        return self._llm
+
+    def run(
+        self,
+        query: str,
+        chip_name: str = "",
+        pdf_name: str = "",
+        history: List[Dict] = None,
+    ) -> Generator[AgentEvent, None, None]:
+        """运行多Agent RAG，以 generator 形式 yield SSE 事件"""
+        llm = self._get_llm()
+
+        # 初始化各Agent
+        coordinator = CoordinatorAgent(llm)
+        pdf_agent = PdfSpecialistAgent(self.pdf_index)
+        pdf_keyword_agent = PdfKeywordSpecialist(self.pdf_index)
+        json_agent = JsonSpecialistAgent(self.json_index)
+        verifier = AnswerVerifier(llm)
+
+        all_sources: List[Dict] = []
+
+        try:
+            # ─── 阶段1: 协调Agent分析问题 ───
+            yield AgentEvent("thinking", "协调Agent正在分析问题...")
+
+            sub_tasks = coordinator.analyze(query, chip_name, pdf_name)
+
+            yield AgentEvent("decompose", {
+                "tasks": [
+                    {"agent": t.agent, "query": t.query, "reason": t.reason}
+                    for t in sub_tasks
+                ]
+            })
+
+            # ─── 阶段2: 专家Agent并行检索 ───
+            specialist_results: List[SpecialistResult] = []
+
+            for task in sub_tasks:
+                yield AgentEvent("thinking", f"分配给{task.agent.upper()}专家: {task.query}")
+
+                yield AgentEvent("specialist_call", {
+                    "agent": task.agent,
+                    "query": task.query,
+                })
+
+                if task.agent == "pdf":
+                    result = pdf_agent.search(task.query, pdf_name=pdf_name)
+                elif task.agent == "pdf_keyword":
+                    result = pdf_keyword_agent.search(task.query, pdf_name=pdf_name)
+                else:
+                    result = json_agent.search(task.query, chip_name=chip_name)
+
+                specialist_results.append(result)
+
+                yield AgentEvent("specialist_result", {
+                    "agent": task.agent,
+                    "query": task.query,
+                    "top_score": result.top_score,
+                    "output_preview": result.output[:300],
+                })
+
+                # 收集来源
+                for src in result.sources:
+                    if src not in all_sources:
+                        all_sources.append(src)
+
+            # ─── 阶段3: 协调Agent汇总 ───
+            yield AgentEvent("thinking", "协调Agent正在汇总结果...")
+
+            # 检查是否有足够的信息（关键词命中也算有效来源）
+            has_pdf_result = any(r.agent == "pdf" and r.output for r in specialist_results)
+            has_keyword_result = any(r.agent == "pdf_keyword" and r.output
+                                     and "未命中" not in r.output
+                                     and "未从查询中抽取" not in r.output
+                                     for r in specialist_results)
+            has_json_result = any(r.agent == "json" and r.output for r in specialist_results)
+
+            if not specialist_results or not (has_pdf_result or has_keyword_result or has_json_result):
+                yield AgentEvent("answer", "抱歉，经过多轮检索仍未找到相关信息。请尝试更具体的问题。")
+                yield AgentEvent("done", {"iterations": 0, "reason": "no_results"})
+                return
+
+            # 汇总生成答案
+            answer = coordinator.aggregate(query, specialist_results)
+
+            yield AgentEvent("answer", answer)
+
+            # ─── 阶段4: V4 答案验证 ───
+            yield AgentEvent("thinking", "正在验证答案可信度...")
+
+            verification = verifier.verify(answer, all_sources)
+
+            yield AgentEvent("verify", {
+                "confidence": round(verification.confidence, 2),
+                "level": verification.level,
+                "verified_count": verification.verified_count,
+                "unverified_count": verification.unverified_count,
+                "cross_verified": verification.cross_verified,
+                "issues": verification.issues,
+            })
+
+            # 推送来源
+            for src in all_sources:
+                yield AgentEvent("source", src)
+
+            yield AgentEvent("done", {
+                "iterations": len(sub_tasks),
+                "confidence": round(verification.confidence, 2),
+                "confidence_level": verification.level,
+            })
+
+        except Exception as e:
+            yield AgentEvent("error", f"多Agent执行错误: {str(e)}\n{traceback.format_exc()[-300:]}")
+            return
+
+
+# ───────────────────────── 工厂函数 ─────────────────────────
+
+def create_multi_agent_engine(
+    pdf_paths: List[str] = None,
+    json_dir: str = "",
+    llm_model: str = "",
+    api_key: str = "",
+    base_url: str = "",
+    cache_root: str = "",
+    chip_name: str = "",
+    rebuild: bool = False,
+) -> MultiAgentRAGEngine:
+    """创建多Agent RAG 引擎实例
+
+    V6: 按芯片分库，优先从已有 ChromaDB 加载，避免重复构建。
+
+    Args:
+        chip_name: 芯片名（用于按芯片分库，为空则用全局共享库）
+        rebuild: True=强制重建索引，False=优先加载已有索引
+    """
+    log = _get_log()
+    pdf_index = PdfKnowledgeIndex(chip_name=chip_name)
+    json_index = JsonKnowledgeIndex(chip_name=chip_name)
+
+    # 跟踪索引来源（loaded / built / empty）
+    pdf_source = "empty"
+    json_source = "empty"
+
+    # V6: 优先尝试从已有 ChromaDB 加载（除非强制重建）
+    # 只有 PDF 和 JSON 都加载成功才直接返回；若任一缺失，继续构建缺失的部分
+    if not rebuild:
+        try:
+            pdf_loaded = pdf_index.retriever.load("")
+            json_loaded = json_index.retriever.load("")
+            if pdf_loaded:
+                pdf_source = "loaded"
+                log.info("[MultiAgent] 从 ChromaDB 恢复 PDF 索引: %d 块 (chip=%s)",
+                         len(pdf_index.retriever.documents), chip_name or "global")
+            if json_loaded:
+                json_source = "loaded"
+                log.info("[MultiAgent] 从 ChromaDB 恢复 JSON 索引: %d 块 (chip=%s)",
+                         len(json_index.retriever.documents), chip_name or "global")
+            # 两者都加载成功才直接返回；否则继续构建缺失部分
+            if pdf_loaded and json_loaded:
+                engine = MultiAgentRAGEngine(
+                    pdf_index=pdf_index,
+                    json_index=json_index,
+                    llm_model=llm_model,
+                    api_key=api_key,
+                    base_url=base_url,
+                )
+                engine.loaded_from_disk = True
+                engine.index_source = {"pdf": pdf_source, "json": json_source}
+                log.info("[MultiAgent] ✅ 索引全部从磁盘加载，无需重新嵌入 (chip=%s)",
+                         chip_name or "global")
+                return engine
+            # 若都加载失败且没有传入构建源，无法继续，返回空引擎
+            if not pdf_loaded and not json_loaded and not pdf_paths and not json_dir:
+                log.warning("[MultiAgent] 无已有索引且未提供构建源，返回空引擎 (chip=%s)", chip_name or "global")
+                engine = MultiAgentRAGEngine(
+                    pdf_index=pdf_index,
+                    json_index=json_index,
+                    llm_model=llm_model,
+                    api_key=api_key,
+                    base_url=base_url,
+                )
+                engine.index_source = {"pdf": "empty", "json": "empty"}
+                return engine
+            log.info("[MultiAgent] 部分索引缺失 (pdf=%s json=%s)，继续构建缺失部分 (chip=%s)",
+                     pdf_loaded, json_loaded, chip_name or "global")
+        except Exception as e:
+            log.warning("[MultiAgent] 加载已有索引失败，将重新构建: %s", e)
+
+    # 构建新索引（增量补充缺失部分，已加载的不会被清空）
+    if pdf_paths and not pdf_index.retriever.is_built():
+        for pdf_path in pdf_paths:
+            try:
+                n = pdf_index.build_from_pdf(pdf_path, cache_root=cache_root)
+                pdf_source = "built"
+                log.info("[MultiAgent] PDF索引: %s → %d块 (chip=%s)", pdf_path, n, chip_name or "global")
+            except Exception as e:
+                log.error("[MultiAgent] PDF索引失败 %s: %s", pdf_path, e, exc_info=True)
+
+    if json_dir and not json_index.retriever.is_built():
+        try:
+            n = json_index.build_from_dir(json_dir)
+            json_source = "built"
+            log.info("[MultiAgent] JSON索引: %d块 (chip=%s)", n, chip_name or "global")
+        except Exception as e:
+            log.error("[MultiAgent] JSON索引失败: %s", e, exc_info=True)
+
+    engine = MultiAgentRAGEngine(
+        pdf_index=pdf_index,
+        json_index=json_index,
+        llm_model=llm_model,
+        api_key=api_key,
+        base_url=base_url,
+    )
+    engine.loaded_from_disk = (pdf_source == "loaded" and json_source == "loaded")
+    engine.index_source = {"pdf": pdf_source, "json": json_source}
+    if engine.loaded_from_disk:
+        log.info("[MultiAgent] ✅ 索引全部从磁盘加载，无需重新嵌入 (chip=%s)", chip_name or "global")
+    else:
+        log.info("[MultiAgent] 索引来源 (chip=%s): pdf=%s json=%s",
+                 chip_name or "global", pdf_source, json_source)
+    return engine
