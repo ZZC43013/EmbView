@@ -18,29 +18,124 @@ from langchain_openai import ChatOpenAI
 # ───────────────────────── 术语映射 ─────────────────────────
 
 # 中文术语 → 英文缩写（芯片领域）
+# V6.3 扩展：覆盖外设全称/简称/俗称/功能描述，供术语对齐图与查询改写共用
 CN_TO_EN: Dict[str, str] = {
+    # —— 通信外设 ——
     "通用输入输出": "GPIO",
     "串行外设接口": "SPI",
     "内部集成电路": "I2C",
+    "集成电路总线": "I2C",
     "通用同步异步收发器": "USART",
     "通用异步收发器": "UART",
+    "串口": "USART",
+    "异步串口": "UART",
+    "同步串口": "SPI",
+    "两线串口": "I2C",
+    "串行通信": "USART",
+    "CAN总线": "CAN",
+    "控制器局域网": "CAN",
+    "USB全速": "USB FS",
+    "USB高速": "USB HS",
+    "SDIO接口": "SDIO",
+    "安全数字输入输出": "SDIO",
+
+    # —— DMA / 存储 ——
     "直接存储器访问": "DMA",
+    "存储器到存储器": "DMA M2M",
+    "闪存": "Flash",
+    "闪存控制器": "FMC",
+    "外部存储器控制器": "FMC",
+    "静态存储器控制器": "FSMC",
+    "可编程只读存储器": "OTP",
+    "系统存储器": "System memory",
+
+    # —— 时钟 / 复位 / 电源 ——
     "复位和时钟控制": "RCC",
     "时钟控制": "RCC",
-    "时钟树": "RCC clock",
-    "时钟源": "RCC clock source",
+    "时钟树": "RCC clock tree",
+    "时钟源": "clock source",
+    "时钟配置": "RCC",
+    "锁相环": "PLL",
+    "外部高速时钟": "HSE",
+    "外部低速时钟": "LSE",
+    "内部高速时钟": "HSI",
+    "内部低速时钟": "LSI",
+    "主时钟": "SYSCLK",
+    "电源控制": "PWR",
+    "电源管理": "PWR",
+    "低功耗模式": "low power mode",
+    "睡眠模式": "Sleep mode",
+    "停机模式": "Stop mode",
+    "待机模式": "Standby mode",
+    "独立看门狗": "IWDG",
+    "窗口看门狗": "WWDG",
+    "看门狗": "WDG",
+    "启动模式": "boot mode",
+    "启动配置": "boot config",
+
+    # —— 中断 / 异常 ——
     "嵌套向量中断控制器": "NVIC",
     "中断控制器": "NVIC",
+    "外部中断": "EXTI",
+    "外部中断事件": "EXTI",
+    "中断优先级": "interrupt priority",
+    "中断向量": "interrupt vector",
+    "异常": "exception",
+
+    # —— 定时器 ——
+    "定时器": "TIM",
+    "高级定时器": "TIM1",
+    "通用定时器": "TIM",
+    "基本定时器": "TIM6",
+    "脉宽调制": "PWM",
+    "输入捕获": "input capture",
+    "输出比较": "output compare",
+    "编码器接口": "encoder mode",
+    "实时时钟": "RTC",
+
+    # —— 模拟外设 ——
     "模数转换器": "ADC",
     "数模转换器": "DAC",
-    "定时器": "TIM",
-    "看门狗": "WDG",
-    "电源控制": "PWR",
-    "启动模式": "boot mode",
-    "闪存": "Flash",
-    "实时时钟": "RTC",
-    "外部中断": "EXTI",
+    "模拟比较器": "COMP",
+    "运算放大器": "OPAMP",
+    "温度传感器": "temperature sensor",
+    "参考电压": "VREFINT",
+
+    # —— 调试 / 系统 ——
     "系统配置控制器": "SYSCFG",
+    "系统配置": "SYSCFG",
+    "调试端口": "SWD",
+    "串行线调试": "SWD",
+    "联合测试动作组": "JTAG",
+    "跟踪接口": "TRACE",
+    "嵌入式跟踪宏单元": "ETM",
+
+    # —— 寄存器通用术语 ——
+    "基地址": "base address",
+    "偏移地址": "offset address",
+    "寄存器": "register",
+    "状态寄存器": "status register",
+    "控制寄存器": "control register",
+    "数据寄存器": "data register",
+    "配置寄存器": "config register",
+    "使能位": "enable bit",
+    "标志位": "flag bit",
+    "中断使能": "interrupt enable",
+    "中断标志": "interrupt flag",
+    "复位值": "reset value",
+    "读写权限": "access",
+    "只读": "read-only",
+    "只写": "write-only",
+    "读写": "read-write",
+
+    # —— GPIO 模式 ——
+    "推挽输出": "push-pull",
+    "开漏输出": "open-drain",
+    "复用功能": "alternate function",
+    "上拉电阻": "pull-up",
+    "下拉电阻": "pull-down",
+    "浮空输入": "floating input",
+    "模拟输入": "analog input",
 }
 
 # 停用词（疑问词、型号名、冗余词）

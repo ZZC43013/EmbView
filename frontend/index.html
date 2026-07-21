@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>寄存器可视化工具</title>
 <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="/frontend/vendor/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <style>
   /* ========== 主题变量（跟随系统） ========== */
@@ -2216,15 +2216,12 @@
     border: 1px solid var(--border-color);
     box-shadow: 0 2px 8px rgba(0,0,0,0.15);
     background: white;
-    min-height: 800px;
-    min-width: 400px;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
+    line-height: 0;
   }
   .chat-pdf-page canvas {
     display: block;
-    max-width: 100%;
+    width: 100%;
+    height: auto;
   }
   .chat-pdf-page-loading {
     position: absolute;
@@ -2261,101 +2258,159 @@
   }
 
   /* ========== Markdown 渲染样式 ========== */
+  /* V6.4: 美化 Markdown 渲染——清晰层级 + 代码块语法高亮感 + 表格条纹 + 打字机过渡 */
   .chat-answer {
-    font-size: 13px;
-    line-height: 1.7;
+    font-size: 13.5px;
+    line-height: 1.75;
     color: var(--text-primary);
     word-break: break-word;
   }
-  .chat-answer p { margin: 0 0 8px 0; }
-  .chat-answer p:last-child { margin-bottom: 0; }
+  .chat-answer > *:first-child { margin-top: 0; }
+  .chat-answer > *:last-child { margin-bottom: 0; }
+  .chat-answer p { margin: 0 0 10px 0; }
   .chat-answer h1, .chat-answer h2, .chat-answer h3,
   .chat-answer h4, .chat-answer h5, .chat-answer h6 {
-    margin: 12px 0 6px 0;
+    margin: 16px 0 8px 0;
     font-weight: 600;
     color: var(--text-primary);
     line-height: 1.4;
+    letter-spacing: 0.2px;
   }
-  .chat-answer h1 { font-size: 18px; }
-  .chat-answer h2 { font-size: 16px; }
+  .chat-answer h1 {
+    font-size: 18px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid var(--border-color);
+  }
+  .chat-answer h2 {
+    font-size: 16px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--border-color);
+  }
   .chat-answer h3 { font-size: 15px; }
-  .chat-answer h4 { font-size: 14px; }
+  .chat-answer h4 { font-size: 14px; color: var(--text-secondary); }
+  .chat-answer h5, .chat-answer h6 { font-size: 13px; color: var(--text-secondary); }
   .chat-answer ul, .chat-answer ol {
-    margin: 6px 0;
-    padding-left: 22px;
+    margin: 8px 0;
+    padding-left: 24px;
   }
-  .chat-answer li { margin: 3px 0; }
+  .chat-answer li { margin: 4px 0; }
+  .chat-answer li > p { margin: 0 0 4px 0; }
+  .chat-answer ul li::marker { color: var(--accent); }
+  .chat-answer ol li::marker { color: var(--accent); font-weight: 600; }
   .chat-answer code {
     background: var(--bg-tertiary);
     color: var(--accent);
-    padding: 1px 6px;
-    border-radius: 3px;
-    font-family: 'Consolas', 'Monaco', monospace;
-    font-size: 12px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+    font-size: 12.5px;
+    border: 1px solid var(--border-color);
   }
   .chat-answer pre {
-    background: var(--bg-primary);
+    background: #1e1e2e;
     border: 1px solid var(--border-color);
-    border-radius: 6px;
-    padding: 10px 12px;
+    border-radius: 8px;
+    padding: 12px 14px;
     overflow-x: auto;
-    margin: 8px 0;
+    margin: 10px 0;
+    position: relative;
+  }
+  .chat-answer pre::before {
+    content: '';
+    position: absolute;
+    top: 8px;
+    left: 12px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ff5f56;
+    box-shadow: 16px 0 0 #ffbd2e, 32px 0 0 #27c93f;
   }
   .chat-answer pre code {
     background: transparent;
-    color: var(--text-primary);
-    padding: 0;
-    font-size: 12px;
-    line-height: 1.5;
+    color: #cdd6f4;
+    padding: 16px 0 0 0;
+    border: none;
+    font-size: 12.5px;
+    line-height: 1.6;
+    display: block;
   }
   .chat-answer blockquote {
     border-left: 3px solid var(--accent);
-    padding: 4px 12px;
-    margin: 8px 0;
+    padding: 8px 14px;
+    margin: 10px 0;
     background: var(--bg-secondary);
     color: var(--text-secondary);
-    border-radius: 0 4px 4px 0;
+    border-radius: 0 6px 6px 0;
   }
+  .chat-answer blockquote p { margin: 0; }
   .chat-answer table {
     border-collapse: collapse;
-    margin: 8px 0;
-    font-size: 12px;
+    margin: 10px 0;
+    font-size: 12.5px;
     width: 100%;
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 0 0 1px var(--border-color);
   }
   .chat-answer th, .chat-answer td {
     border: 1px solid var(--border-color);
-    padding: 5px 10px;
+    padding: 7px 12px;
     text-align: left;
   }
   .chat-answer th {
     background: var(--bg-secondary);
     font-weight: 600;
+    color: var(--text-primary);
+  }
+  .chat-answer tbody tr:nth-child(even) {
+    background: var(--bg-secondary);
+  }
+  .chat-answer tbody tr:hover {
+    background: var(--bg-tertiary);
   }
   .chat-answer a {
     color: var(--accent);
     text-decoration: none;
+    border-bottom: 1px dashed var(--accent);
   }
-  .chat-answer a:hover { text-decoration: underline; }
+  .chat-answer a:hover { text-decoration: none; border-bottom-style: solid; }
   .chat-answer hr {
     border: none;
     border-top: 1px solid var(--border-color);
-    margin: 12px 0;
+    margin: 14px 0;
   }
+  .chat-answer strong { font-weight: 600; color: var(--text-primary); }
+  .chat-answer em { color: var(--text-secondary); }
   .chat-answer .page-link {
     color: var(--accent);
     background: var(--bg-tertiary);
-    padding: 1px 6px;
-    border-radius: 3px;
+    padding: 1px 7px;
+    border-radius: 4px;
     cursor: pointer;
     border: 1px solid var(--accent);
     font-size: 11px;
     display: inline-block;
     margin: 0 2px;
     transition: all 0.15s;
+    font-weight: 500;
   }
   .chat-answer .page-link:hover {
     background: var(--accent);
     color: white;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+  }
+  /* V6.4.1: 流式过程 token 样式——保留换行，防止白屏 */
+  .chat-answer-stream-token {
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  /* V6.4.1: 流式过程中 chat-answer 容器保持最小高度，避免内容为空时塌陷 */
+  .chat-answer:empty::before,
+  .chat-answer:not(:has(*))::before {
+    content: '';
+    display: inline-block;
   }
 
   .chat-toolbar {
@@ -3079,15 +3134,23 @@
       <div class="llm-form-group" id="embedLocalModelGroup">
         <label class="llm-form-label" for="embedLocalModelSelect">本地嵌入模型</label>
         <select class="llm-form-select" id="embedLocalModelSelect">
-          <option value="BAAI/bge-small-zh-v1.5">bge-small-zh-v1.5（512维，推荐）</option>
-          <option value="BAAI/bge-large-zh-v1.5">bge-large-zh-v1.5（1024维，精度高）</option>
-          <option value="BAAI/bge-m3">bge-m3（多语言，8192长度）</option>
+          <option value="BAAI/bge-m3">bge-m3（多语言，1024维，推荐 ⭐）</option>
+          <option value="BAAI/bge-small-zh-v1.5">bge-small-zh-v1.5（纯中文，512维，速度快）</option>
+          <option value="BAAI/bge-large-zh-v1.5">bge-large-zh-v1.5（中文，1024维）</option>
+          <option value="BAAI/bge-base-en-v1.5">bge-base-en-v1.5（英文专用，768维）</option>
         </select>
-        <div class="llm-form-hint">本地运行，CUDA 加速，无需 API Key</div>
+        <div class="llm-form-hint">💡 BGE-M3 支持中英文跨语言检索，中文提问可直接匹配英文手册。本地运行，CUDA 加速，无需 API Key</div>
       </div>
       <div class="llm-form-group" id="embedProviderGroup" style="display:none;">
         <label class="llm-form-label">选择嵌入 API 提供商</label>
         <div id="embedProviderList"></div>
+      </div>
+      <div class="llm-form-group" id="embedApiModelGroup" style="display:none;">
+        <label class="llm-form-label" for="embedApiModelSelect">嵌入模型</label>
+        <select class="llm-form-select" id="embedApiModelSelect">
+          <option value="">（选择提供商后自动加载）</option>
+        </select>
+        <div class="llm-form-hint">不同模型的向量维度不同，切换后需重建向量库</div>
       </div>
       <div class="llm-form-group" id="embedApiKeyGroup" style="display:none;">
         <label class="llm-form-label" for="embedApiKeyInput">API Key</label>
@@ -3440,29 +3503,64 @@ const GROUP_COLORS = {
   'GPIO':         { primary: '#667eea', light: 'rgba(102,126,234,0.12)', border: '#667eea' },
   'Analog':       { primary: '#4facfe', light: 'rgba(79,172,254,0.12)', border: '#4facfe' },
   'Timer':        { primary: '#43e97b', light: 'rgba(67,233,123,0.12)', border: '#43e97b' },
-  'Connectivity': { primary: '#fa709a', light: 'rgba(250,112,154,0.12)', border: '#fa709a' },
+  'UART':         { primary: '#fa709a', light: 'rgba(250,112,154,0.12)', border: '#fa709a' },
+  'SPI':          { primary: '#ff9a44', light: 'rgba(255,154,68,0.12)', border: '#ff9a44' },
+  'I2C':          { primary: '#ff6b6b', light: 'rgba(255,107,107,0.12)', border: '#ff6b6b' },
+  'I2S':          { primary: '#ee5a6f', light: 'rgba(238,90,111,0.12)', border: '#ee5a6f' },
+  'CAN':          { primary: '#feca57', light: 'rgba(254,202,87,0.12)', border: '#feca57' },
+  'USB':          { primary: '#48dbfb', light: 'rgba(72,219,251,0.12)', border: '#48dbfb' },
+  'SDIO':         { primary: '#a29bfe', light: 'rgba(162,155,254,0.12)', border: '#a29bfe' },
+  'Ethernet':     { primary: '#54a0ff', light: 'rgba(84,160,255,0.12)', border: '#54a0ff' },
   'Memory':       { primary: '#f59e0b', light: 'rgba(245,158,11,0.12)', border: '#f59e0b' },
   'Watchdog':     { primary: '#f5576c', light: 'rgba(245,87,108,0.12)', border: '#f5576c' },
   'DMA':          { primary: '#30cfd0', light: 'rgba(48,207,208,0.12)', border: '#30cfd0' },
   'Core':         { primary: '#a8edea', light: 'rgba(168,237,234,0.12)', border: '#a8edea' },
   'Debug':        { primary: '#c79081', light: 'rgba(199,144,129,0.12)', border: '#c79081' },
+  'Security':     { primary: '#5f27cd', light: 'rgba(95,39,205,0.12)', border: '#5f27cd' },
+  'Display':      { primary: '#222f3e', light: 'rgba(34,47,62,0.12)', border: '#222f3e' },
+  'Camera':       { primary: '#ff6348', light: 'rgba(255,99,72,0.12)', border: '#ff6348' },
+  'Audio':        { primary: '#1dd1a1', light: 'rgba(29,209,161,0.12)', border: '#1dd1a1' },
   'Other':        { primary: '#888888', light: 'rgba(136,136,136,0.12)', border: '#888888' },
 };
 
-// V6.2 修复：外设分组规范化映射
-// 把各种变体（USART/UART/DMA/Debug/Core 等）映射到规范分组名
-// 防止 SVD 厂商标签或 LLM 自由生成导致串口等外设被分到独立分组
+// V6.3.2: 外设分组规范化映射（按协议细分）
+// 把各种变体（USART/UART/SPI/I2C 等）映射到规范分组名
+// 防止 SVD 厂商标签或 LLM 自由生成导致外设被分到错误分组
 const GROUP_NORMALIZE_MAP = {
-  'USART': 'Connectivity', 'UART': 'Connectivity', 'SPI': 'Connectivity',
-  'I2C': 'Connectivity', 'I2S': 'Connectivity', 'CAN': 'Connectivity',
-  'USB': 'Connectivity', 'ETH': 'Connectivity', 'SDIO': 'Connectivity',
-  'QUADSPI': 'Connectivity', 'FSMC': 'Memory', 'FMC': 'Memory',
-  'DMAMUX': 'DMA', 'FPU': 'Core', 'MPU': 'Core',
+  // 串口
+  'USART': 'UART', 'UART': 'UART',
+  // SPI
+  'SPI': 'SPI',
+  // I2C / I2S
+  'I2C': 'I2C', 'I2S': 'I2S',
+  // CAN
+  'CAN': 'CAN',
+  // USB（含 OTG）
+  'USB': 'USB', 'OTG': 'USB',
+  // SDIO
+  'SDIO': 'SDIO',
+  // Ethernet
+  'ETH': 'Ethernet', 'Ethernet': 'Ethernet',
+  // 存储
+  'QUADSPI': 'Memory', 'FSMC': 'Memory', 'FMC': 'Memory',
+  // DMA
+  'DMAMUX': 'DMA',
+  // 内核
+  'FPU': 'Core', 'MPU': 'Core',
+  // 系统
   'SYSCFG': 'System', 'SysTick': 'System', 'STK': 'System',
+  // GPIO
   'AFIO': 'GPIO', 'EXTI': 'GPIO',
+  // 定时器 / 看门狗
   'RTC': 'Timer', 'IWDG': 'Watchdog', 'WWDG': 'Watchdog',
+  // 模拟
   'COMP': 'Analog', 'OPAMP': 'Analog', 'DAC': 'Analog',
-  'DBGMCU': 'Debug',
+  // 调试
+  'DBGMCU': 'Debug', 'DBG': 'Debug',
+  // 安全 / 加密
+  'CRYP': 'Security', 'HASH': 'Security', 'RNG': 'Security',
+  // 显示 / 摄像头 / 音频
+  'LTDC': 'Display', 'DCMI': 'Camera', 'SAI': 'Audio',
 };
 
 function normalizeGroup(group, periphName) {
@@ -3932,18 +4030,22 @@ function initViewSwitch() {
       // 切换到 AI 对话视图时，手动触发 PDF 页面渲染
       //（IntersectionObserver 在视图隐藏时不会触发）
       if (currentView === 'chat') {
-        // V6.2 修复：若 PDF 未加载（初始加载失败或异步未完成），先加载 PDF
+        // V6.4.2: 多级触发确保 PDF 渲染
+        // 1. 若 PDF 未加载，先加载
         if (!_chatPdfDoc) {
           const sel = document.getElementById('chatPdfSelector');
           if (sel && sel.value) {
             console.log('[ChatPDF] 视图切换时 PDF 未加载，重新加载:', sel.value);
-            loadChatPdf(sel.value).then(() => {
-              setTimeout(() => triggerChatPdfRender(), 100);
-            }).catch(err => console.error('[ChatPDF] 重新加载失败:', err));
+            loadChatPdf(sel.value);
             return;
           }
         }
+        // 2. 立即触发一次渲染
+        triggerChatPdfRender();
+        // 3. 延迟再触发一次（确保布局稳定后）
         setTimeout(() => triggerChatPdfRender(), 100);
+        // 4. 再延迟一次兜底（处理较慢的布局）
+        setTimeout(() => triggerChatPdfRender(), 500);
       }
     });
   });
@@ -5485,7 +5587,8 @@ function escapeHtml(text) {
 
 // 设置 pdf.js worker
 if (typeof pdfjsLib !== 'undefined') {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  // V6.4.1: 使用本地 worker 文件（/frontend/vendor/pdf.worker.min.js），避免 CDN/代理问题
+  pdfjsLib.GlobalWorkerOptions.workerSrc = '/frontend/vendor/pdf.worker.min.js';
 }
 
 // PDF查看器状态
@@ -5566,17 +5669,28 @@ function initChat() {
 }
 
 // 加载PDF文件列表（V6：按当前选中芯片过滤，无选中则显示全部）
-function loadChatPdfList() {
+// V6.4.1: 加请求去重，避免短时间内多次调用导致 PDF 重复加载
+let _loadChatPdfListToken = 0;
+let _lastLoadedChipAndPdf = '';
+
+function loadChatPdfList(autoLoadFirst) {
   const selector = document.getElementById('chatPdfSelector');
+  if (!selector) return;
 
   // V6: 获取当前选中的芯片名（用于联动过滤）
   const chipSelector = document.getElementById('chipSelector');
   const _selOpt = chipSelector && chipSelector.options[chipSelector.selectedIndex];
   const currentChip = (_selOpt && _selOpt.dataset.chipName) || '';
 
+  // V6.4.1: 请求令牌去重——并发多次调用只保留最后一次
+  const myToken = ++_loadChatPdfListToken;
+
   fetch('/api/pdf_list')
     .then(r => r.json())
     .then(data => {
+      // 过期请求直接丢弃
+      if (myToken !== _loadChatPdfListToken) return;
+
       selector.innerHTML = '';
       if (!data.files || data.files.length === 0) {
         const opt = document.createElement('option');
@@ -5599,6 +5713,7 @@ function loadChatPdfList() {
         selector.appendChild(opt);
         // 清空左侧 PDF 面板
         loadChatPdf('');
+        _lastLoadedChipAndPdf = currentChip + '|';
         return;
       }
 
@@ -5613,13 +5728,21 @@ function loadChatPdfList() {
         selector.appendChild(opt);
       });
 
-      // 自动加载第一个 PDF 到左侧面板（独立调用，不影响列表加载状态）
-      if (filtered.length > 0 && filtered[0].filename) {
-        // 用 setTimeout 隔离，避免 loadChatPdf 的异常影响 .catch 链
-        setTimeout(() => loadChatPdf(filtered[0].filename), 0);
+      // V6.4.1: autoLoadFirst=true 时才自动加载，且相同芯片+PDF 不重复加载
+      const firstFile = filtered[0].filename;
+      const cacheKey = currentChip + '|' + firstFile;
+      if (autoLoadFirst !== false && filtered.length > 0 && firstFile) {
+        if (_lastLoadedChipAndPdf !== cacheKey) {
+          _lastLoadedChipAndPdf = cacheKey;
+          // 用 setTimeout 隔离，避免 loadChatPdf 的异常影响 .catch 链
+          setTimeout(() => loadChatPdf(firstFile), 0);
+        }
+        // 选择器选中第一个
+        selector.value = firstFile;
       }
     })
     .catch((err) => {
+      if (myToken !== _loadChatPdfListToken) return;
       console.error('[ChatPDF] PDF列表加载失败:', err);
       selector.innerHTML = '';
       const opt = document.createElement('option');
@@ -5801,6 +5924,7 @@ function createAssistantMessage() {
     hasAnswer: false,
     thinkingSteps: 0,
     _finalized: false,
+    _streamFinalized: false,
 
     addThinking(label, content) {
       this.thinking.style.display = 'block';
@@ -5819,9 +5943,31 @@ function createAssistantMessage() {
         this.answer.style.display = 'block';
       }
       this.answerText += text;
-      this.answer.innerHTML = renderAnswerText(this.answerText);
-      const messagesEl = document.getElementById('chatMessages');
-      messagesEl.scrollTop = messagesEl.scrollHeight;
+      // V6.4.1: 流式过程中用单个 div + textContent 追加纯文本
+      // 避免每个 token 都 marked.parse 重建整个 DOM 导致白屏闪烁
+      // 最终的 answer 事件会调用 refreshAnswer() 做一次完整 MD 渲染
+      if (!this._streamFinalized) {
+        if (!this._streamEl) {
+          this._streamEl = document.createElement('div');
+          this._streamEl.style.whiteSpace = 'pre-wrap';
+          this._streamEl.style.wordBreak = 'break-word';
+          this._streamEl.style.lineHeight = '1.75';
+          this.answer.innerHTML = '';
+          this.answer.appendChild(this._streamEl);
+        }
+        this._streamEl.textContent += text;
+        const messagesEl = document.getElementById('chatMessages');
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+      }
+    },
+
+    refreshAnswer() {
+      // V6.4: 流式结束后做最终重渲染，确保跨 chunk 的 MD 结构（表格/代码块）完整解析
+      // V6.4.1: 标记流式结束，避免后续 appendAnswer 再追加 span
+      this._streamFinalized = true;
+      if (this.answerText) {
+        this.answer.innerHTML = renderAnswerText(this.answerText);
+      }
     },
 
     showDecompose(tasks) {
@@ -5990,8 +6136,18 @@ function handleChatEvent(data, state) {
         state.showConfidence({ confidence: verify.confidence || 0, level: verify.level || 'medium' });
       } catch (e) { /* 忽略 */ }
       break;
-    case 'answer':
+    case 'answer_chunk':
+      // V6.4: 流式 token——追加到答案区（每次都重渲染 MD，打字机效果）
       state.appendAnswer(data.content || '');
+      break;
+    case 'answer':
+      // V6.4: 完整答案——若已流式输出则只做最终 MD 重渲染（避免重复），否则直接渲染
+      if (state.hasAnswer) {
+        // 已流式输出，做最终重渲染（确保 MD 完整解析，如表格/代码块跨 chunk）
+        state.refreshAnswer();
+      } else {
+        state.appendAnswer(data.content || '');
+      }
       break;
     case 'source':
       try {
@@ -6006,23 +6162,29 @@ function handleChatEvent(data, state) {
 }
 
 // 渲染答案文本（markdown 渲染 + 将 [第N页] [p.N] 转为可点击链接）
+// V6.4: 配置 marked GFM 表格 + 自动链接 + 换行；流式过程中也安全
 function renderAnswerText(text) {
   if (!text) return '';
-  // 使用 marked 渲染 markdown
   let html;
   try {
     if (typeof marked !== 'undefined' && marked.parse) {
-      html = marked.parse(text, { breaks: true });
+      // 配置 marked：启用 GFM（表格/删除线/任务列表）+ 换行符转 <br>
+      marked.setOptions({
+        gfm: true,
+        breaks: true,
+        headerIds: false,    // 不给标题加 id（避免流式过程中 id 冲突）
+        mangle: false,
+      });
+      html = marked.parse(text);
     } else {
-      // marked 未加载，回退到纯文本
       html = escapeHtml(text).replace(/\n/g, '<br>');
     }
   } catch (e) {
     html = escapeHtml(text).replace(/\n/g, '<br>');
   }
-  // 替换 [第N页] [p.N] [P.N] 为可点击链接（在 marked 输出的 HTML 上操作）
-  html = html.replace(/\[(?:第(\d+)页|[pP]\.(\d+))\]/g, (match, n1, n2) => {
-    const page = n1 || n2;
+  // 替换 [第N页] [p.N] [P.N] [第N-M页] 为可点击链接（在 marked 输出的 HTML 上操作）
+  html = html.replace(/\[(?:第(\d+)(?:-(\d+))?页|[pP]\.(\d+))\]/g, (match, n1, n2, n3) => {
+    const page = n1 || n3;
     return `<span class="page-link" data-page="${page}" onclick="scrollChatPdfToPage(${page})">${match}</span>`;
   });
   return html;
@@ -6043,7 +6205,9 @@ let _chatPdfTotalPages = 0;
 let _chatPdfPageDivs = [];           // 每页的容器 div
 let _chatPdfRenderedPages = new Set(); // 已渲染的页码集合
 let _chatPdfIntersectionObserver = null;
-const _CHAT_PDF_RENDER_SCALE = 1.3;
+let _chatPdfLoadToken = 0;           // 加载令牌，防止并发竞态
+let _chatPdfLoading = false;         // 是否正在加载中
+const _CHAT_PDF_RENDER_SCALE = 2.0;
 
 // 加载 PDF 到左侧面板（连续滚动模式）
 async function loadChatPdf(filename) {
@@ -6051,9 +6215,13 @@ async function loadChatPdf(filename) {
   const titleEl = document.getElementById('chatPdfTitle');
   const pageInfoEl = document.getElementById('chatPdfPageInfo');
 
+  // V6.4.2: 令牌机制——每次调用生成新令牌，异步操作完成后检查令牌是否有效
+  // 防止并发调用导致 pageDivs 翻倍、渲染混乱
+  const myToken = ++_chatPdfLoadToken;
+
   // V6.1 修复：同文件早退判断必须先于清理，否则切换芯片时若 PDF 列表首位相同
   // 会进入早退分支，但 observer 已断开、_chatPdfPageDivs 已清空，导致页面卡在"待渲染"
-  if (filename && _chatPdfFilename === filename && _chatPdfDoc) {
+  if (filename && _chatPdfFilename === filename && _chatPdfDoc && !_chatPdfLoading) {
     return;
   }
 
@@ -6069,21 +6237,27 @@ async function loadChatPdf(filename) {
     _chatPdfDoc = null;
     _chatPdfFilename = null;
     _chatPdfTotalPages = 0;
+    _chatPdfLoading = false;
     bodyEl.innerHTML = '<div class="chat-pdf-empty"><div class="chat-pdf-empty-icon">📄</div><div>选择上方数据手册后，PDF 将在此显示</div><div style="font-size:12px;margin-top:8px;color:var(--text-dim);">支持滚动浏览，点击 AI 回答中的页码可跳转</div></div>';
     titleEl.textContent = '未加载 PDF';
     pageInfoEl.textContent = '-';
     return;
   }
 
+  _chatPdfLoading = true;
   titleEl.textContent = filename;
   pageInfoEl.textContent = '加载中...';
   bodyEl.innerHTML = '<div class="chat-pdf-empty"><div class="chat-pdf-empty-icon">⏳</div><div>正在加载 PDF...</div></div>';
 
   try {
     const res = await fetch('/api/pdf/' + encodeURIComponent(filename));
+    // 令牌过期检查：如果在等待期间有新的加载请求，放弃本次结果
+    if (myToken !== _chatPdfLoadToken) return;
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const arrayBuffer = await res.arrayBuffer();
+    if (myToken !== _chatPdfLoadToken) return;
     _chatPdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+    if (myToken !== _chatPdfLoadToken) return;
     _chatPdfFilename = filename;
     _chatPdfTotalPages = _chatPdfDoc.numPages;
 
@@ -6091,6 +6265,7 @@ async function loadChatPdf(filename) {
 
     // 创建所有页面的占位 div（懒渲染）
     bodyEl.innerHTML = '';
+    _chatPdfPageDivs = [];
     for (let i = 1; i <= _chatPdfTotalPages; i++) {
       const pageDiv = document.createElement('div');
       pageDiv.className = 'chat-pdf-page';
@@ -6142,10 +6317,17 @@ async function loadChatPdf(filename) {
     }
 
   } catch (err) {
+    // 令牌过期则不更新 UI（新的加载已经在进行中或已完成）
+    if (myToken !== _chatPdfLoadToken) return;
     bodyEl.innerHTML = `<div class="chat-pdf-empty"><div class="chat-pdf-empty-icon">❌</div><div>PDF 加载失败: ${escapeHtml(err.message)}</div></div>`;
     pageInfoEl.textContent = '-';
     _chatPdfDoc = null;
     _chatPdfFilename = null;
+  } finally {
+    // 只有当前令牌有效时才重置加载状态
+    if (myToken === _chatPdfLoadToken) {
+      _chatPdfLoading = false;
+    }
   }
 }
 
@@ -6165,10 +6347,12 @@ async function renderChatPdfPage(pageNum) {
     const loadingEl = pageDiv.querySelector('.chat-pdf-page-loading');
     const ctx = canvas.getContext('2d');
     const viewport = page.getViewport({ scale: _CHAT_PDF_RENDER_SCALE });
+    // V6.4.1 修复：canvas 内部分辨率保持高分辨率（scale=2.0），但 CSS 样式用 100% 自适应容器宽度
+    // 之前 canvas.style.width = viewport.width + 'px' 会让 canvas 撑爆容器，覆盖 CSS 的 width:100%
     canvas.height = viewport.height;
     canvas.width = viewport.width;
-    canvas.style.width = viewport.width + 'px';
-    canvas.style.height = viewport.height + 'px';
+    canvas.style.width = '100%';
+    canvas.style.height = 'auto';
 
     if (loadingEl) loadingEl.style.display = 'none';
 
@@ -6189,11 +6373,12 @@ function triggerChatPdfRender() {
   // V6.1 修复：视图隐藏时 clientHeight=0，跳过无效渲染
   if (bodyEl.clientHeight === 0) return;
 
-  const containerTop = bodyEl.scrollTop - 300;
-  const containerBottom = bodyEl.scrollTop + bodyEl.clientHeight + 300;
+  const containerTop = bodyEl.scrollTop - 500;
+  const containerBottom = bodyEl.scrollTop + bodyEl.clientHeight + 500;
 
   // 渲染所有在可视区域内的页面
   // V6.1 修复：CSS 已给 .chat-pdf-body 加 position:relative，offsetTop 相对容器，参考系一致
+  let renderedCount = 0;
   for (let i = 0; i < _chatPdfPageDivs.length; i++) {
     const pageDiv = _chatPdfPageDivs[i];
     const pageNum = i + 1;
@@ -6205,6 +6390,9 @@ function triggerChatPdfRender() {
     // 页面在可视区域附近，触发渲染
     if (divBottom >= containerTop && divTop <= containerBottom) {
       renderChatPdfPage(pageNum);
+      renderedCount++;
+      // 最多同时触发 10 页渲染，避免性能问题
+      if (renderedCount >= 10) break;
     }
   }
 }
@@ -6345,9 +6533,12 @@ async function renderPdfPage(pageNum) {
   try {
     const page = await _pdfViewerDoc.getPage(pageNum);
     const ctx = canvas.getContext('2d');
-    const viewport = page.getViewport({ scale: 1.5 });
+    // V6.2: 用 2.0 高分辨率渲染，CSS 控制显示尺寸等比缩放，避免比例失真
+    const viewport = page.getViewport({ scale: 2.0 });
     canvas.height = viewport.height;
     canvas.width = viewport.width;
+    canvas.style.width = '100%';
+    canvas.style.height = 'auto';
     await page.render({ canvasContext: ctx, viewport: viewport }).promise;
   } catch (err) {
     emptyEl.style.display = 'block';
@@ -6546,6 +6737,7 @@ function onEmbedModeChange() {
   const isLocal = mode === 'local';
   document.getElementById('embedLocalModelGroup').style.display = isLocal ? 'block' : 'none';
   document.getElementById('embedProviderGroup').style.display = isLocal ? 'none' : 'block';
+  document.getElementById('embedApiModelGroup').style.display = isLocal ? 'none' : 'block';
   document.getElementById('embedApiKeyGroup').style.display = isLocal ? 'none' : 'block';
   // API 模式下加载提供商列表
   if (!isLocal) loadEmbeddingProviders();
@@ -6555,37 +6747,55 @@ async function loadEmbeddingProviders() {
   try {
     const data = await fetch(`${API_BASE}/api/providers`).then(r => r.json());
     const providers = data.embedding || [];
+    _embedProviderData = providers.filter(p => !p.is_local);
     const list = document.getElementById('embedProviderList');
-    list.innerHTML = providers.filter(p => !p.is_local).map(p => `
+    list.innerHTML = _embedProviderData.map(p => `
       <div class="llm-provider-card" data-embed-provider="${p.id}" onclick="selectEmbedProvider('${p.id}')">
         <div class="llm-provider-name">${p.name}</div>
         <div class="llm-provider-notes">${p.notes || ''}</div>
       </div>
     `).join('');
+    // 自动选中第一个提供商
+    if (_embedProviderData.length > 0) {
+      selectEmbedProvider(_embedProviderData[0].id);
+    }
   } catch (e) {
     console.error('loadEmbeddingProviders', e);
   }
 }
 
 let _selectedEmbedProvider = 'openai';
+let _embedProviderData = [];
 function selectEmbedProvider(id) {
   _selectedEmbedProvider = id;
   document.querySelectorAll('[data-embed-provider]').forEach(c => {
     c.classList.toggle('selected', c.dataset.embedProvider === id);
   });
+  // 加载该提供商的模型列表
+  const provider = _embedProviderData.find(p => p.id === id);
+  const modelSelect = document.getElementById('embedApiModelSelect');
+  if (provider && provider.models && provider.models.length > 0) {
+    modelSelect.innerHTML = provider.models.map(m =>
+      `<option value="${m.id}">${m.name}</option>`
+    ).join('');
+    modelSelect.value = provider.default_model || provider.models[0].id;
+  } else {
+    modelSelect.innerHTML = '<option value="">（该提供商无预置模型，请手动输入）</option>';
+  }
 }
 
 async function saveEmbeddingSettings() {
   const status = document.getElementById('llmStatus');
   status.style.display = 'none';
+  const mode = document.getElementById('embedModeSelect').value;
   const payload = {
-    mode: document.getElementById('embedModeSelect').value,
+    mode: mode,
     local_model: document.getElementById('embedLocalModelSelect').value,
     local_device: 'auto',
-    provider: _selectedEmbedProvider,
+    provider: mode === 'api' ? _selectedEmbedProvider : 'openai',
     api_key: document.getElementById('embedApiKeyInput').value.trim(),
     base_url: '',
-    model: '',
+    model: mode === 'api' ? document.getElementById('embedApiModelSelect').value : '',
     reuse_llm_key: document.getElementById('embedReuseLlmKey').checked,
   };
   try {
@@ -6595,8 +6805,13 @@ async function saveEmbeddingSettings() {
     });
     const data = await r.json();
     if (data.ok) {
+      let msg = '✅ 嵌入设置已保存' + (data.available ? '，服务可用' : '，但服务未就绪');
+      // 提示：切换模型后需重建向量库
+      if (data.need_rebuild) {
+        msg += '\n⚠️ 嵌入模型已变更，需要重建向量库才能生效。请在文件管理中重新解析 PDF/JSON。';
+      }
       status.className = 'llm-status success';
-      status.textContent = '✅ 嵌入设置已保存' + (data.available ? '，服务可用' : '，但服务未就绪');
+      status.textContent = msg;
       status.style.display = 'block';
       loadEmbeddingTab();
     } else throw new Error(data.detail || '保存失败');

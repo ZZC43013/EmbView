@@ -101,18 +101,21 @@ class CoordinatorAgent:
 - pdf: 语义检索，擅长查找手册章节、功能描述、原理说明（带页码）
 - pdf_keyword: 关键词精确匹配，擅长定位含特定外设名/寄存器名/型号/地址的章节
 - json: 擅长查询精确的寄存器地址、位域定义、外设列表等结构化数据
+- graph: 图谱检索，擅长中英跨语言关联（如中文问"串口"查英文"USART"）、实体关系查询
 
 分配建议：
 - 含明确标识符（如 USART1、GPIOA、CR1、EXTI0、0x40010800）→ 加 pdf_keyword
 - 模糊概念/原理性问题（如"时钟树如何工作"）→ 用 pdf 语义检索
 - 精确数据查询（地址/位域/寄存器列表）→ 用 json
+- 含中文术语问外设/寄存器（如"串口的基地址"、"定时器配置"、"看门狗"）→ 加 graph 做跨语言检索
+- 实体关系查询（如"GPIOA 有哪些寄存器"、"谁控制 GPIOA"）→ 加 graph
 - 复杂问题可同时分配多个专家
 
 输出格式（严格JSON）：
 {
   "type": "simple" | "complex",
   "tasks": [
-    {"agent": "pdf" | "pdf_keyword" | "json", "query": "子查询内容", "reason": "分配原因"}
+    {"agent": "pdf" | "pdf_keyword" | "json" | "graph", "query": "子查询内容", "reason": "分配原因"}
   ]
 }
 
@@ -124,13 +127,21 @@ class CoordinatorAgent:
 输出: {"type": "complex", "tasks": [
   {"agent": "json", "query": "USART1 CR1寄存器", "reason": "查寄存器结构"},
   {"agent": "pdf", "query": "USART1 CR1寄存器功能描述", "reason": "语义查手册作用"},
-  {"agent": "pdf_keyword", "query": "USART1 CR1", "reason": "关键词精确定位含USART1和CR1的章节"}
+  {"agent": "pdf_keyword", "query": "USART1 CR1", "reason": "关键词精确定位含USART1和CR1的章节"},
+  {"agent": "graph", "query": "USART1 CR1", "reason": "图谱找USART1和CR1的关联chunk"}
+]}
+
+问题: "串口的基地址是多少"
+输出: {"type": "simple", "tasks": [
+  {"agent": "graph", "query": "串口 基地址", "reason": "中文术语，图谱跨语言查USART"},
+  {"agent": "json", "query": "USART基地址", "reason": "精确地址查询"}
 ]}
 
 问题: "EXTI0中断怎么配置"
 输出: {"type": "complex", "tasks": [
   {"agent": "pdf", "query": "EXTI0中断配置方法", "reason": "语义查配置流程"},
-  {"agent": "pdf_keyword", "query": "EXTI0", "reason": "关键词定位EXTI0相关章节"}
+  {"agent": "pdf_keyword", "query": "EXTI0", "reason": "关键词定位EXTI0相关章节"},
+  {"agent": "graph", "query": "EXTI0", "reason": "图谱找EXTI0关联实体"}
 ]}
 
 只输出JSON，不要其他内容。"""
@@ -206,33 +217,59 @@ class CoordinatorAgent:
         ]
         # 简单关键词检测：含大写英文标识符或十六进制地址时，追加关键词检索
         # 注意：用 lookbehind/lookahead 代替 \b（\b 在 Unicode 下把中文当单词字符）
-        if query and (
+        has_identifier = bool(query and (
             re.search(r'(?<![A-Za-z0-9_])[A-Z][A-Z0-9_]{1,}(?![A-Za-z0-9_])', query)  # GPIOA, USART1, CR1
             or re.search(r'0x[0-9A-Fa-f_]+', query)       # 0x40010800
-        ):
+        ))
+        if has_identifier:
             tasks.append(SubTask(
                 agent="pdf_keyword",
                 query=query,
                 reason="检测到明确标识符，关键词精确定位",
             ))
+
+        # V6.3: 检测中文术语 → 追加 graph 跨语言检索
+        # 含中文字符且属于外设/功能术语时，用图谱做中英关联
+        if query and re.search(r'[\u4e00-\u9fff]', query):
+            # 简单策略：只要含中文就加 graph（图谱内部会判断是否有对应实体）
+            tasks.append(SubTask(
+                agent="graph",
+                query=query,
+                reason="含中文，图谱做中英跨语言检索",
+            ))
         return tasks
 
     def aggregate(self, query: str, results: List[SpecialistResult]) -> str:
-        """汇总专家结果，生成最终答案（V6: 总是用 LLM 合成，不直接返回原始检索输出）"""
+        """汇总专家结果，生成最终答案（V6: 总是用 LLM 合成，不直接返回原始检索输出）
+
+        非流式版本：内部调用 aggregate_stream 并拼接完整字符串。
+        """
+        full = []
+        for chunk in self.aggregate_stream(query, results):
+            full.append(chunk)
+        return "".join(full)
+
+    def aggregate_stream(self, query: str, results: List[SpecialistResult]) -> Generator[str, None, None]:
+        """V6.4: 流式汇总——逐 token yield 最终答案
+
+        调用 LLM 的 stream() 接口，让前端实现打字机效果。
+        失败时回退到非流式（yield 完整字符串）。
+        """
         if not results:
-            return "未找到相关信息。"
+            yield "未找到相关信息。"
+            return
 
         # 过滤掉空结果
         valid_results = [r for r in results if r.output and "未找到" not in r.output]
         if not valid_results:
-            return "未找到相关信息。"
+            yield "未找到相关信息。"
+            return
 
-        # V6: 总是用 LLM 合成答案，不直接返回原始检索输出
-        # （原始输出包含【PDF专家】等格式化文本，不是自然语言回答）
         # V6.2: 标注每个专家来源是否有页码信息，防止 LLM 为 JSON 数据幻觉页码
+        # V6.3: graph 专家返回的也是 PDF chunk，带页码可引用
         results_text = ""
         for i, r in enumerate(valid_results, 1):
-            if r.agent in ("pdf", "pdf_keyword"):
+            if r.agent in ("pdf", "pdf_keyword", "graph"):
                 src_note = "PDF手册内容（含页码，可引用）"
             elif r.agent == "json":
                 src_note = "结构化数据（无页码信息，禁止附页码）"
@@ -249,12 +286,33 @@ class CoordinatorAgent:
         ]
 
         try:
-            response = self.llm.invoke(messages)
-            return response.content if hasattr(response, 'content') else str(response)
+            # 优先尝试 stream() 接口
+            collected: List[str] = []
+            for chunk in self.llm.stream(messages):
+                token = ""
+                if hasattr(chunk, 'content'):
+                    token = chunk.content or ""
+                elif isinstance(chunk, str):
+                    token = chunk
+                else:
+                    token = str(chunk)
+                if token:
+                    collected.append(token)
+                    yield token
+            # 若流式返回为空，回退到 invoke
+            if not collected:
+                response = self.llm.invoke(messages)
+                output = response.content if hasattr(response, 'content') else str(response)
+                yield output
         except Exception as e:
-            # 汇总失败，拼接原始结果
-            _get_log().warning("[Coordinator] 汇总失败: %s", e, exc_info=True)
-            return "\n\n".join(r.output for r in valid_results if r.output)
+            _get_log().warning("[Coordinator] 流式汇总失败，回退非流式: %s", e, exc_info=True)
+            try:
+                response = self.llm.invoke(messages)
+                output = response.content if hasattr(response, 'content') else str(response)
+                yield output
+            except Exception as e2:
+                _get_log().warning("[Coordinator] 非流式也失败: %s", e2, exc_info=True)
+                yield "\n\n".join(r.output for r in valid_results if r.output)
 
 
 # ───────────────────────── V3: PDF专家Agent ─────────────────────────
@@ -543,6 +601,144 @@ class PdfKeywordSpecialist:
         return keywords
 
 
+# ───────────────────────── V6.3: GraphRAG 专家 ─────────────────────────
+
+class GraphSpecialist:
+    """GraphRAG 专家（V6.3 新增）
+
+    跨语言实体关联检索：
+    - 从中文问题抽实体 → 查中英术语对齐表得英文实体名
+    - 图遍历找关联节点（contains/belongs_to/controls）
+    - 返回相关 chunk_id 列表 + 关联实体描述
+
+    与 PdfSpecialistAgent（语义检索）互补：
+    - 语义检索：query 和 chunk 都向量化，算相似度
+    - 图检索：query 抽实体 → 图遍历找关联实体 → 直接取这些实体出现的 chunk
+
+    适合场景：
+    - 用户用中文问 "串口的基地址" → 图里查 "USART" → 找到所有含 USART 的 chunk
+    - 用户问 "GPIOA 的 CR1 寄存器" → 图里找 GPIOA contains CR1 → 取该关系涉及的 chunk
+    """
+
+    def __init__(self, pdf_index: "PdfKnowledgeIndex", chip_name: str = ""):
+        self.pdf_index = pdf_index
+        self.chip_name = chip_name
+
+    def search(self, query: str, pdf_name: str = "") -> SpecialistResult:
+        """执行图检索"""
+        result = SpecialistResult(agent="graph", query=query)
+
+        try:
+            from .graph_rag import (
+                get_graph,
+                extract_entities_from_query,
+                load_term_align,
+            )
+        except ImportError:
+            result.output = "【图谱专家】GraphRAG 模块未安装。"
+            return result
+
+        # 加载图谱
+        graph = get_graph(self.chip_name)
+        if not graph.nodes:
+            result.output = "【图谱专家】图谱为空，请先构建知识图谱。"
+            return result
+
+        # 加载术语对齐表
+        term_align = load_term_align(self.chip_name)
+
+        # 1. 从问题抽实体（正则 + 中文术语反查）
+        raw_entities = extract_entities_from_query(query)
+
+        # 2. 中文 → 英文扩展
+        expanded_entities: List[str] = []
+        for ent in raw_entities:
+            expanded_entities.append(ent)
+            # 如果是中文，查表得英文
+            if ent in term_align:
+                en = term_align[ent]
+                if en not in expanded_entities:
+                    expanded_entities.append(en)
+            # 如果是英文，反查中文别名
+            for cn, en in term_align.items():
+                if en.lower() == ent.lower() and cn not in expanded_entities:
+                    expanded_entities.append(cn)
+
+        if not expanded_entities:
+            result.output = "【图谱专家】未从查询中抽取到实体。"
+            return result
+
+        # 3. 图遍历找关联 chunk
+        all_chunk_ids: List[str] = []
+        entity_nodes: List[Dict] = []
+        for ent in expanded_entities:
+            node = graph.find_node(ent)
+            if node:
+                entity_nodes.append(node)
+            chunk_ids = graph.find_chunks_by_entity(ent, max_depth=1)
+            all_chunk_ids.extend(chunk_ids)
+
+        # 去重
+        seen = set()
+        uniq_chunk_ids = []
+        for cid in all_chunk_ids:
+            if cid and cid not in seen:
+                seen.add(cid)
+                uniq_chunk_ids.append(cid)
+
+        if not uniq_chunk_ids:
+            result.output = f"【图谱专家】抽取实体 {expanded_entities} 但图谱中无对应节点。"
+            return result
+
+        # 4. 从 PDF 索引按 chunk_id 取原文
+        lines = [
+            f"【图谱专家】查询: {query}",
+            f"抽取实体: {expanded_entities}",
+            f"图谱关联节点: {len(entity_nodes)}",
+            f"关联 chunk: {len(uniq_chunk_ids)}",
+            "",
+        ]
+
+        # 列出关联实体
+        for i, node in enumerate(entity_nodes[:5], 1):
+            name = node.get("id", "")
+            ntype = node.get("type", "")
+            zh_aliases = node.get("zh", [])
+            en_aliases = node.get("en", [])
+            chunk_count = len(node.get("chunk_ids", []))
+            zh_str = "/".join(zh_aliases[:2]) if zh_aliases else "-"
+            lines.append(
+                f"[实体{i}] {name} ({ntype}) | 中:{zh_str} | 英:{','.join(en_aliases[:2])} | 涉及{chunk_count}chunk"
+            )
+
+        # 取前 5 个 chunk 的内容
+        lines.append("")
+        for i, cid in enumerate(uniq_chunk_ids[:5], 1):
+            chunk = self.pdf_index.get_chunk_by_id(cid)
+            if not chunk:
+                continue
+            title = chunk.get("title", "未知")
+            ps = chunk.get("page_start", 0)
+            pe = chunk.get("page_end", 0)
+            content = chunk.get("content", "")[:300]
+            page_str = f"第{ps}-{pe}页" if ps != pe else f"第{ps}页"
+            lines.append(f"[chunk{i}] {title} ({page_str})\n    摘要: {content}")
+            result.sources.append({
+                "title": title,
+                "page_start": ps,
+                "page_end": pe,
+                "pdf_name": chunk.get("pdf_name", pdf_name),
+                "chapter_id": chunk.get("chapter_id", ""),
+                "content": chunk.get("content", ""),
+                "score": 0.8,  # 图谱检索的默认分（高置信）
+                "match_type": "graph",
+            })
+
+        result.top_score = 0.8 if uniq_chunk_ids else 0.0
+        result.output = "\n".join(lines)
+        return result
+
+
 # ───────────────────────── V4: 答案验证器 ─────────────────────────
 
 class AnswerVerifier:
@@ -796,6 +992,8 @@ class MultiAgentRAGEngine:
         pdf_agent = PdfSpecialistAgent(self.pdf_index)
         pdf_keyword_agent = PdfKeywordSpecialist(self.pdf_index)
         json_agent = JsonSpecialistAgent(self.json_index)
+        # V6.3: 图谱专家（chip_name 用于按芯片加载图谱）
+        graph_agent = GraphSpecialist(self.pdf_index, chip_name=chip_name)
         verifier = AnswerVerifier(llm)
 
         all_sources: List[Dict] = []
@@ -828,6 +1026,9 @@ class MultiAgentRAGEngine:
                     result = pdf_agent.search(task.query, pdf_name=pdf_name)
                 elif task.agent == "pdf_keyword":
                     result = pdf_keyword_agent.search(task.query, pdf_name=pdf_name)
+                elif task.agent == "graph":
+                    # V6.3: 图谱专家做跨语言实体关联检索
+                    result = graph_agent.search(task.query, pdf_name=pdf_name)
                 else:
                     result = json_agent.search(task.query, chip_name=chip_name)
 
@@ -855,15 +1056,27 @@ class MultiAgentRAGEngine:
                                      and "未从查询中抽取" not in r.output
                                      for r in specialist_results)
             has_json_result = any(r.agent == "json" and r.output for r in specialist_results)
+            has_graph_result = any(r.agent == "graph" and r.output
+                                   and "未从查询中抽取" not in r.output
+                                   and "图谱为空" not in r.output
+                                   and "无对应节点" not in r.output
+                                   for r in specialist_results)
 
-            if not specialist_results or not (has_pdf_result or has_keyword_result or has_json_result):
+            if not specialist_results or not (has_pdf_result or has_keyword_result
+                                              or has_json_result or has_graph_result):
+                yield AgentEvent("answer_chunk", "抱歉，经过多轮检索仍未找到相关信息。请尝试更具体的问题。")
                 yield AgentEvent("answer", "抱歉，经过多轮检索仍未找到相关信息。请尝试更具体的问题。")
                 yield AgentEvent("done", {"iterations": 0, "reason": "no_results"})
                 return
 
-            # 汇总生成答案
-            answer = coordinator.aggregate(query, specialist_results)
+            # V6.4: 流式汇总生成答案——逐 token 推送 answer_chunk
+            answer_parts: List[str] = []
+            for token in coordinator.aggregate_stream(query, specialist_results):
+                answer_parts.append(token)
+                yield AgentEvent("answer_chunk", token)
 
+            # 完整答案（供验证使用 + 前端做最终 Markdown 重渲染）
+            answer = "".join(answer_parts)
             yield AgentEvent("answer", answer)
 
             # ─── 阶段4: V4 答案验证 ───
@@ -939,6 +1152,19 @@ def create_multi_agent_engine(
                          len(json_index.retriever.documents), chip_name or "global")
             # 两者都加载成功才直接返回；否则继续构建缺失部分
             if pdf_loaded and json_loaded:
+                # V6.3: 即使全部从磁盘加载，仍需检查图谱是否存在（缺失则补建）
+                _try_build_graph(
+                    pdf_index=pdf_index,
+                    json_index=json_index,
+                    chip_name=chip_name,
+                    pdf_source=pdf_source,
+                    json_source=json_source,
+                    rebuild=False,
+                    llm_model=llm_model,
+                    api_key=api_key,
+                    base_url=base_url,
+                    log=log,
+                )
                 engine = MultiAgentRAGEngine(
                     pdf_index=pdf_index,
                     json_index=json_index,
@@ -986,6 +1212,22 @@ def create_multi_agent_engine(
         except Exception as e:
             log.error("[MultiAgent] JSON索引失败: %s", e, exc_info=True)
 
+    # V6.3: 构建知识图谱（GraphRAG）——中英跨语言实体关联
+    # 仅在 PDF/JSON 任一为新建（built）或强制 rebuild 时触发；
+    # 已从磁盘加载且图谱已持久化时，get_graph() 会自动 load，无需重建。
+    _try_build_graph(
+        pdf_index=pdf_index,
+        json_index=json_index,
+        chip_name=chip_name,
+        pdf_source=pdf_source,
+        json_source=json_source,
+        rebuild=rebuild,
+        llm_model=llm_model,
+        api_key=api_key,
+        base_url=base_url,
+        log=log,
+    )
+
     engine = MultiAgentRAGEngine(
         pdf_index=pdf_index,
         json_index=json_index,
@@ -1001,3 +1243,129 @@ def create_multi_agent_engine(
         log.info("[MultiAgent] 索引来源 (chip=%s): pdf=%s json=%s",
                  chip_name or "global", pdf_source, json_source)
     return engine
+
+
+def _try_build_graph(
+    pdf_index: PdfKnowledgeIndex,
+    json_index: JsonKnowledgeIndex,
+    chip_name: str,
+    pdf_source: str,
+    json_source: str,
+    rebuild: bool,
+    llm_model: str,
+    api_key: str,
+    base_url: str,
+    log,
+):
+    """V6.3: 构建知识图谱（GraphRAG）
+
+    触发条件：
+    - rebuild=True：强制重建（先清空缓存和持久化文件）
+    - 任一索引为 built：新建场景，构建图谱
+    - 全部 loaded：图谱已在 data/chips/{chip}/graph.json，get_graph() 会自动加载，跳过
+
+    无 LLM 配置时退化为纯正则抽取（use_llm=False）。
+    """
+    try:
+        from .graph_rag import (
+            get_graph,
+            clear_graph_cache,
+            augment_term_align_with_llm,
+            _resolve_chip_graph_path,
+        )
+    except ImportError as e:
+        log.warning("[MultiAgent] GraphRAG 模块不可用，跳过图谱构建: %s", e)
+        return
+
+    # 无 chip_name 时图谱无法按芯片持久化，跳过（避免污染全局）
+    if not chip_name:
+        return
+
+    graph_path = _resolve_chip_graph_path(chip_name)
+
+    # 判断是否需要重建
+    need_rebuild = rebuild or pdf_source == "built" or json_source == "built"
+    if not need_rebuild:
+        # 全部从磁盘加载：如果图谱已存在，get_graph() 会自动加载
+        if graph_path.exists():
+            log.info("[GraphRAG] 索引从磁盘加载，图谱已存在，自动复用 (chip=%s)", chip_name)
+            # 预加载到缓存（首次调用 get_graph 时会 load）
+            get_graph(chip_name)
+        else:
+            log.info("[GraphRAG] 索引从磁盘加载但图谱缺失，触发后台构建 (chip=%s)", chip_name)
+            need_rebuild = True
+
+    if not need_rebuild:
+        return
+
+    # 收集所有 chunks（PDF 优先，JSON 补充）
+    chunks: List[Dict[str, Any]] = []
+    for doc in pdf_index.retriever.documents:
+        chunks.append({
+            "id": doc.get("id", ""),
+            "content": doc.get("content", ""),
+            "source_type": "pdf",
+            "metadata": doc.get("metadata", {}),
+        })
+    for doc in json_index.retriever.documents:
+        chunks.append({
+            "id": doc.get("id", ""),
+            "content": doc.get("content", ""),
+            "source_type": "json",
+            "metadata": doc.get("metadata", {}),
+        })
+
+    if not chunks:
+        log.warning("[GraphRAG] 无 chunks 可构建图谱 (chip=%s)", chip_name)
+        return
+
+    # 强制重建时清空缓存和旧文件
+    if rebuild:
+        clear_graph_cache(chip_name)
+        try:
+            if graph_path.exists():
+                graph_path.unlink()
+        except Exception as e:
+            log.warning("[GraphRAG] 删除旧图谱失败: %s", e)
+
+    # 创建 LLM 实例（无 api_key 则纯正则模式）
+    llm = None
+    if api_key and llm_model:
+        try:
+            llm = create_chat_openai(
+                model=llm_model,
+                api_key=api_key,
+                base_url=base_url,
+                temperature=0.1,
+                max_retries=2,
+            )
+        except Exception as e:
+            log.warning("[GraphRAG] LLM 初始化失败，退化为纯正则模式: %s", e)
+            llm = None
+    else:
+        log.info("[GraphRAG] 未配置 LLM，使用纯正则模式构建图谱 (chip=%s)", chip_name)
+
+    # 构建图谱（get_graph 会自动 load 已有的，build_from_chunks 内部也会 load）
+    graph = get_graph(chip_name)
+    if rebuild:
+        # 强制清空内存中的图谱（clear_graph_cache 已清缓存，但 graph 变量是刚 get 的）
+        graph.nodes = {}
+        graph.edges = []
+        graph._edge_index = {}
+        graph._loaded = True  # 防止 build_from_chunks 内部再次 load 旧文件
+
+    use_llm = llm is not None
+    log.info("[GraphRAG] 开始构建图谱: %d chunks, use_llm=%s (chip=%s)",
+             len(chunks), use_llm, chip_name)
+
+    stats = graph.build_from_chunks(chunks, llm=llm, use_llm=use_llm)
+    log.info("[GraphRAG] 构建完成: %d 节点, %d 边, 处理 %d chunks (chip=%s)",
+             stats.get("nodes", 0), stats.get("edges", 0),
+             stats.get("chunks_processed", 0), chip_name)
+
+    # LLM 补充未知术语对（持久化到 term_align.json）
+    if llm is not None:
+        try:
+            augment_term_align_with_llm(chip_name, chunks, llm, max_chunks=30)
+        except Exception as e:
+            log.warning("[GraphRAG] 术语表 LLM 补充失败: %s", e)

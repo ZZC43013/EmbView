@@ -155,8 +155,8 @@ class EmbeddingConfig:
     - api: 在线嵌入 API（OpenAI text-embedding-3-small 等，需要 API Key）
     """
     mode: str = field(default_factory=lambda: _env("EMBEDDING_MODE", "local"))
-    # 本地模式参数
-    local_model: str = field(default_factory=lambda: _env("EMBEDDING_LOCAL_MODEL", "BAAI/bge-small-zh-v1.5"))
+    # 本地模式参数（V6.4: 默认改为 BGE-M3，支持中英文跨语言检索）
+    local_model: str = field(default_factory=lambda: _env("EMBEDDING_LOCAL_MODEL", "BAAI/bge-m3"))
     local_device: str = field(default_factory=lambda: _env("EMBEDDING_LOCAL_DEVICE", "auto"))
     # API 模式参数
     provider: str = field(default_factory=lambda: _env("EMBEDDING_PROVIDER", "openai"))

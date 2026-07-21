@@ -205,16 +205,16 @@ EMBEDDING_PROVIDERS: dict = {
     "local": EmbeddingProvider(
         id="local",
         name="本地模型（推荐，无需 API Key）",
-        default_model="BAAI/bge-small-zh-v1.5",
+        default_model="BAAI/bge-m3",
         models=[
-            {"id": "BAAI/bge-small-zh-v1.5", "name": "bge-small-zh-v1.5（512维，推荐）"},
-            {"id": "BAAI/bge-large-zh-v1.5", "name": "bge-large-zh-v1.5（1024维，精度高）"},
-            {"id": "BAAI/bge-m3", "name": "bge-m3（多语言，8192长度）"},
-            {"id": "BAAI/bge-base-en-v1.5", "name": "bge-base-en-v1.5（英文专用）"},
+            {"id": "BAAI/bge-m3", "name": "bge-m3（多语言，1024维，推荐）"},
+            {"id": "BAAI/bge-small-zh-v1.5", "name": "bge-small-zh-v1.5（纯中文，512维）"},
+            {"id": "BAAI/bge-large-zh-v1.5", "name": "bge-large-zh-v1.5（中文，1024维）"},
+            {"id": "BAAI/bge-base-en-v1.5", "name": "bge-base-en-v1.5（英文专用，768维）"},
         ],
         requires_key=False,
         is_local=True,
-        notes="本地运行，无需 API Key，支持 CUDA 加速",
+        notes="本地运行，无需 API Key，支持 CUDA 加速。BGE-M3 支持中英文跨语言检索",
     ),
     "openai": EmbeddingProvider(
         id="openai",

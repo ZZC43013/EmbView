@@ -4,7 +4,7 @@
 使用 sentence-transformers + numpy 实现语义检索。
 - 自动检测 GPU：有 CUDA → 用 GPU 加速嵌入
 - 持久化：向量和文档保存为 .npy + .pkl，加载快
-- 模型：BAAI/bge-small-zh-v1.5（中文友好，模型仅 ~95MB）
+- V6.4: 默认模型改为 BGE-M3（多语言，支持中英文跨语言检索）
 """
 from __future__ import annotations
 
@@ -47,19 +47,33 @@ def _check_st() -> bool:
         return False
 
 
-# 默认模型（中文友好，体积小，速度快）
-DEFAULT_MODEL = "BAAI/bge-small-zh-v1.5"
+# 默认模型（V6.4: 改为 BGE-M3，支持中英文跨语言检索）
+DEFAULT_MODEL = "BAAI/bge-m3"
 
-# 本地模型路径（优先使用，避免 huggingface_hub 1.23 的 HEAD 检查问题）
-_LOCAL_MODEL_DIR = Path(__file__).resolve().parent.parent / "hf_models" / "bge-small-zh-v1.5"
+# 本地模型目录基址
+_HF_MODELS_DIR = Path(__file__).resolve().parent.parent / "hf_models"
+
+# 各模型的本地目录名映射（与 chroma_retriever.py 保持一致）
+_LOCAL_MODEL_DIRS = {
+    "BAAI/bge-m3": "bge-m3",
+    "BAAI/bge-small-zh-v1.5": "bge-small-zh-v1.5",
+    "BAAI/bge-large-zh-v1.5": "bge-large-zh-v1.5",
+    "BAAI/bge-base-en-v1.5": "bge-base-en-v1.5",
+}
 
 
 def _resolve_model_path(model_name: str) -> str:
-    """解析模型路径：本地存在则用本地路径，否则用模型名（让 ST 自己下载）"""
-    if model_name == DEFAULT_MODEL and _LOCAL_MODEL_DIR.exists():
-        if (_LOCAL_MODEL_DIR / "pytorch_model.bin").exists() or \
-           (_LOCAL_MODEL_DIR / "model.safetensors").exists():
-            return str(_LOCAL_MODEL_DIR)
+    """解析模型路径：本地存在则用本地路径，否则用模型名（让 ST 自己下载）
+
+    V6.4: 支持多模型本地目录查找
+    """
+    local_dirname = _LOCAL_MODEL_DIRS.get(model_name)
+    if local_dirname:
+        local_dir = _HF_MODELS_DIR / local_dirname
+        if local_dir.exists():
+            if (local_dir / "pytorch_model.bin").exists() or \
+               (local_dir / "model.safetensors").exists():
+                return str(local_dir)
     return model_name
 
 

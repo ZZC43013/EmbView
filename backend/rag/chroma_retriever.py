@@ -4,18 +4,19 @@ ChromaDB 向量检索器
 使用 chromadb 作为向量数据库后端，替换原 numpy 方案。
 
 特性：
-- 持久化存储到 backend/chroma_db/，进程退出后索引保留
-- 复用本地 bge-small-zh-v1.5 模型（自定义 EmbeddingFunction，绕开 HuggingFace 在线检查）
+- 持久化存储到 data/chips/{chip}/vectors/，进程退出后索引保留
+- V6.4: 配置驱动的 EmbeddingFunction，支持本地 BGE-M3 / BGE-small / 在线 API
 - 支持 metadata where 过滤（chip_name / pdf_name）
 - 接口与 SemanticRetriever 兼容，可无缝替换
 
-两个 collection：
-- pdf_chunks：PDF 章节块
-- json_chunks：芯片 JSON 结构化数据块
+V6.4 嵌入模型支持：
+- 本地模式：BGE-M3（多语言，1024维）/ BGE-small-zh-v1.5（纯中文，512维）
+- API 模式：OpenAI text-embedding-3-small/large / SiliconFlow BGE-M3 / 通义千问
 """
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
@@ -33,10 +34,30 @@ def _get_log():
     return _log
 
 
-# 默认模型（与原 SemanticRetriever 一致，中文友好）
-DEFAULT_MODEL = "BAAI/bge-small-zh-v1.5"
-# 本地模型路径（优先使用，避免在线下载）
-_LOCAL_MODEL_DIR = Path(__file__).resolve().parent.parent / "hf_models" / "bge-small-zh-v1.5"
+# 默认模型（V6.4: 改为 BGE-M3，支持中英文跨语言检索）
+DEFAULT_MODEL = "BAAI/bge-m3"
+
+# 本地模型目录基址
+_HF_MODELS_DIR = Path(__file__).resolve().parent.parent / "hf_models"
+
+# 各模型的本地目录名映射
+_LOCAL_MODEL_DIRS = {
+    "BAAI/bge-m3": "bge-m3",
+    "BAAI/bge-small-zh-v1.5": "bge-small-zh-v1.5",
+    "BAAI/bge-large-zh-v1.5": "bge-large-zh-v1.5",
+    "BAAI/bge-base-en-v1.5": "bge-base-en-v1.5",
+}
+
+# 各模型的向量维度（用于校验和日志）
+_MODEL_DIMENSIONS = {
+    "BAAI/bge-m3": 1024,
+    "BAAI/bge-small-zh-v1.5": 512,
+    "BAAI/bge-large-zh-v1.5": 1024,
+    "BAAI/bge-base-en-v1.5": 768,
+    "text-embedding-3-small": 1536,
+    "text-embedding-3-large": 3072,
+    "text-embedding-v3": 1024,  # 通义千问
+}
 
 # 默认持久化路径
 _DEFAULT_DB_DIR = Path(__file__).resolve().parent.parent / "chroma_db"
@@ -56,12 +77,23 @@ def _resolve_chip_vectors_dir(chip_name: str) -> Path:
 
 
 def _resolve_model_path(model_name: str) -> str:
-    """解析模型路径：本地存在则用本地路径，否则用模型名"""
-    if model_name == DEFAULT_MODEL and _LOCAL_MODEL_DIR.exists():
-        if (_LOCAL_MODEL_DIR / "pytorch_model.bin").exists() or \
-           (_LOCAL_MODEL_DIR / "model.safetensors").exists():
-            return str(_LOCAL_MODEL_DIR)
+    """解析模型路径：本地存在则用本地路径，否则用模型名（让 ST 自己下载）
+
+    V6.4: 支持多模型本地目录查找
+    """
+    local_dirname = _LOCAL_MODEL_DIRS.get(model_name)
+    if local_dirname:
+        local_dir = _HF_MODELS_DIR / local_dirname
+        if local_dir.exists():
+            if (local_dir / "pytorch_model.bin").exists() or \
+               (local_dir / "model.safetensors").exists():
+                return str(local_dir)
     return model_name
+
+
+def _get_model_dimension(model_name: str) -> int:
+    """获取模型的向量维度"""
+    return _MODEL_DIMENSIONS.get(model_name, 0)
 
 
 def _auto_device() -> str:
@@ -93,27 +125,30 @@ def _check_chroma() -> bool:
 
 
 class LocalBgeEmbeddingFunction:
-    """自定义嵌入函数，复用本地 bge-small-zh-v1.5 模型
+    """本地 BGE 嵌入函数（配置驱动，支持 bge-m3 / bge-small-zh 等）
 
     继承 chromadb EmbeddingFunction 协议以满足 1.x 版本的校验要求
     （name() / build_from_config / get_config）。
+
+    V6.4: 不再硬编码 bge-small-zh-v1.5，model_path 可指向任意本地 BGE 模型
     """
 
-    def __init__(self, model_path: str, device: str = ""):
+    def __init__(self, model_path: str, device: str = "", model_name: str = ""):
         self.model_path = model_path
+        self.model_name = model_name or model_path
         self.device = device or _auto_device()
         self._model = None
 
     def _get_model(self):
         if self._model is None:
             from sentence_transformers import SentenceTransformer
-            _get_log().info("正在加载嵌入模型 %s (device=%s)...", self.model_path, self.device)
+            _get_log().info("正在加载本地嵌入模型 %s (device=%s)...", self.model_path, self.device)
             self._model = SentenceTransformer(self.model_path, device=self.device)
             # 兼容新旧 API（5.x 改名为 get_embedding_dimension）
             get_dim = getattr(self._model, 'get_embedding_dimension',
                               getattr(self._model, 'get_sentence_embedding_dimension', None))
             dim = get_dim() if get_dim else 0
-            _get_log().info("模型加载完成，向量维度: %d", dim)
+            _get_log().info("模型加载完成: %s, 向量维度: %d", self.model_name, dim)
         return self._model
 
     def __call__(self, input: List[str]) -> List[List[float]]:
@@ -133,7 +168,7 @@ class LocalBgeEmbeddingFunction:
     @staticmethod
     def name() -> str:
         """返回嵌入函数名称（chromadb 校验要求，不能等于 'default'）"""
-        return "local-bge-small-zh-v1.5"
+        return "local-bge-embedding"
 
     def default_space(self) -> str:
         return "cosine"
@@ -142,7 +177,9 @@ class LocalBgeEmbeddingFunction:
         return ["cosine", "l2", "ip"]
 
     def max_tokens_per_input(self) -> int:
-        # bge-small-zh-v1.5 基于 BERT，上限 512 token
+        # bge-m3 支持 8192，bge-small 基于 BERT 上限 512
+        if "bge-m3" in self.model_name.lower():
+            return 8192
         return 512
 
     def build_from_config(self, config: Dict[str, Any]) -> "LocalBgeEmbeddingFunction":
@@ -150,18 +187,201 @@ class LocalBgeEmbeddingFunction:
         return LocalBgeEmbeddingFunction(
             model_path=config.get("model_path", _resolve_model_path(DEFAULT_MODEL)),
             device=config.get("device", _auto_device()),
+            model_name=config.get("model_name", ""),
         )
 
     def get_config(self) -> Dict[str, Any]:
         """返回嵌入函数配置（chromadb 持久化时调用）"""
         return {
             "model_path": self.model_path,
+            "model_name": self.model_name,
             "device": self.device,
         }
 
     def embed_query(self, input: List[str]) -> List[List[float]]:
         """查询文本嵌入（与文档嵌入用同一模型，bge 不区分 query/doc）"""
         return self.__call__(input)
+
+
+class ApiEmbeddingFunction:
+    """在线 API 嵌入函数（OpenAI 兼容接口）
+
+    支持 OpenAI text-embedding-3-* / SiliconFlow BGE-M3 / 通义千问 text-embedding-v3 等。
+    所有提供商都走 OpenAI 兼容的 /v1/embeddings 接口。
+
+    带内存缓存（相同文本不重复调用 API）和自动重试。
+    """
+
+    def __init__(
+        self,
+        api_key: str,
+        base_url: str,
+        model: str,
+        dimension: int = 0,
+        max_retries: int = 3,
+        timeout: int = 60,
+    ):
+        self.api_key = api_key
+        self.base_url = base_url.rstrip("/")
+        self.model = model
+        self.dimension = dimension or _get_model_dimension(model)
+        self.max_retries = max_retries
+        self.timeout = timeout
+        self._cache: Dict[str, List[float]] = {}
+        self._client = None
+
+    def _get_client(self):
+        if self._client is None:
+            try:
+                from openai import OpenAI
+            except ImportError:
+                raise RuntimeError("API 嵌入模式需要 openai 库: pip install openai")
+            self._client = OpenAI(
+                api_key=self.api_key,
+                base_url=self.base_url,
+                timeout=self.timeout,
+            )
+        return self._client
+
+    def __call__(self, input: List[str]) -> List[List[float]]:
+        """chromadb 调用入口：输入文档列表，返回向量列表"""
+        results = []
+        uncached_texts = []
+        uncached_indices = []
+
+        # 查缓存
+        for i, text in enumerate(input):
+            cache_key = text[:500]  # 截断避免超长 key
+            if cache_key in self._cache:
+                results.append(self._cache[cache_key].copy())
+            else:
+                results.append(None)  # 占位
+                uncached_texts.append(text)
+                uncached_indices.append(i)
+
+        # 批量调用 API 处理未缓存部分
+        if uncached_texts:
+            batch_embeddings = self._call_api_batch(uncached_texts)
+            for idx, emb, text in zip(uncached_indices, batch_embeddings, uncached_texts):
+                cache_key = text[:500]
+                self._cache[cache_key] = emb.copy()
+                results[idx] = emb
+
+        return results
+
+    def _call_api_batch(self, texts: List[str]) -> List[List[float]]:
+        """批量调用 API（带重试）"""
+        last_error = None
+        for attempt in range(self.max_retries):
+            try:
+                client = self._get_client()
+                kwargs = {"input": texts, "model": self.model}
+                # OpenAI text-embedding-3-* 支持 dimensions 参数
+                if self.dimension and "text-embedding-3" in self.model:
+                    kwargs["dimensions"] = self.dimension
+                resp = client.embeddings.create(**kwargs)
+                return [d.embedding for d in resp.data]
+            except Exception as e:
+                last_error = e
+                if attempt < self.max_retries - 1:
+                    wait = (attempt + 1) * 2
+                    _get_log().warning("嵌入 API 调用失败（第%d次），%ds 后重试: %s",
+                                       attempt + 1, wait, e)
+                    time.sleep(wait)
+        raise RuntimeError(f"嵌入 API 调用失败（重试 {self.max_retries} 次）: {last_error}")
+
+    # ---------- chromadb EmbeddingFunction 协议要求的方法 ----------
+
+    @staticmethod
+    def name() -> str:
+        return "api-openai-embedding"
+
+    def default_space(self) -> str:
+        return "cosine"
+
+    def supported_spaces(self) -> List[str]:
+        return ["cosine", "l2", "ip"]
+
+    def max_tokens_per_input(self) -> int:
+        return 8192  # OpenAI embedding 模型上限
+
+    def build_from_config(self, config: Dict[str, Any]) -> "ApiEmbeddingFunction":
+        return ApiEmbeddingFunction(
+            api_key=config.get("api_key", ""),
+            base_url=config.get("base_url", ""),
+            model=config.get("model", "text-embedding-3-small"),
+            dimension=config.get("dimension", 0),
+        )
+
+    def get_config(self) -> Dict[str, Any]:
+        # 不持久化 api_key 到 chromadb 配置（安全考虑）
+        return {
+            "base_url": self.base_url,
+            "model": self.model,
+            "dimension": self.dimension,
+        }
+
+    def embed_query(self, input: List[str]) -> List[List[float]]:
+        return self.__call__(input)
+
+
+def create_embedding_function() -> Any:
+    """工厂函数：根据全局配置创建嵌入函数
+
+    V6.4: 统一入口，从 config.settings 读取嵌入配置
+    - mode=local: 使用本地 SentenceTransformer 模型
+    - mode=api: 使用 OpenAI 兼容 API
+
+    Returns:
+        EmbeddingFunction 实例（LocalBgeEmbeddingFunction 或 ApiEmbeddingFunction）
+    """
+    try:
+        from config import settings
+        emb_cfg = settings.embedding
+    except Exception:
+        # 配置加载失败，回退到默认本地模型
+        return LocalBgeEmbeddingFunction(
+            model_path=_resolve_model_path(DEFAULT_MODEL),
+            model_name=DEFAULT_MODEL,
+        )
+
+    if emb_cfg.is_local:
+        # 本地模式
+        model_name = emb_cfg.local_model or DEFAULT_MODEL
+        model_path = _resolve_model_path(model_name)
+        _get_log().info("[嵌入] 本地模式: %s (path=%s)", model_name, model_path)
+        return LocalBgeEmbeddingFunction(
+            model_path=model_path,
+            device=emb_cfg.local_device if emb_cfg.local_device != "auto" else "",
+            model_name=model_name,
+        )
+    else:
+        # API 模式
+        api_key = emb_cfg.effective_api_key
+        base_url = emb_cfg.effective_base_url
+        model = emb_cfg.model or "text-embedding-3-small"
+
+        if not api_key:
+            _get_log().warning("[嵌入] API 模式但未配置 API Key，回退到本地 %s", DEFAULT_MODEL)
+            return LocalBgeEmbeddingFunction(
+                model_path=_resolve_model_path(DEFAULT_MODEL),
+                model_name=DEFAULT_MODEL,
+            )
+        if not base_url:
+            _get_log().warning("[嵌入] API 模式但未配置 base_url，回退到本地 %s", DEFAULT_MODEL)
+            return LocalBgeEmbeddingFunction(
+                model_path=_resolve_model_path(DEFAULT_MODEL),
+                model_name=DEFAULT_MODEL,
+            )
+
+        _get_log().info("[嵌入] API 模式: provider=%s, model=%s, base_url=%s",
+                        emb_cfg.provider, model, base_url)
+        return ApiEmbeddingFunction(
+            api_key=api_key,
+            base_url=base_url,
+            model=model,
+            dimension=emb_cfg.dimension,
+        )
 
 
 class ChromaRetriever:
@@ -219,14 +439,41 @@ class ChromaRetriever:
                     "chromadb 未安装，请运行: pip install chromadb"
                 )
             Path(self.db_dir).mkdir(parents=True, exist_ok=True)
-            _get_log().info("初始化 ChromaDB 持久化客户端: %s", self.db_dir)
+            # V6.4.2: 指定 ChromaDB 临时目录（避免使用系统 TEMP，防止被清理工具误删）
+            temp_dir = Path(self.db_dir).parent / "chroma_temp"
+            temp_dir.mkdir(parents=True, exist_ok=True)
+            import os, tempfile
+            os.environ["CHROMADB_TEMP_DIR"] = str(temp_dir)
+            os.environ["TMPDIR"] = str(temp_dir)
+            os.environ["TEMP"] = str(temp_dir)
+            os.environ["TMP"] = str(temp_dir)
+            tempfile.tempdir = str(temp_dir)
+            _get_log().info("初始化 ChromaDB 持久化客户端: %s (temp=%s)", self.db_dir, temp_dir)
             self._client = _chromadb.PersistentClient(path=self.db_dir)
         return self._client
 
-    def _get_embedding_function(self) -> LocalBgeEmbeddingFunction:
+    def _get_embedding_function(self):
+        """获取嵌入函数（V6.4: 配置驱动，优先使用全局配置）
+
+        优先级：
+        1. 已缓存的 self._ef
+        2. 全局配置 create_embedding_function()
+        3. 兼容旧参数 model_name（仅本地模式）
+        """
         if self._ef is None:
-            model_path = _resolve_model_path(self.model_name)
-            self._ef = LocalBgeEmbeddingFunction(model_path=model_path, device=self.device)
+            # V6.4: 优先用全局配置创建嵌入函数
+            try:
+                self._ef = create_embedding_function()
+            except Exception as e:
+                _get_log().warning("全局嵌入配置加载失败，回退到 model_name=%s: %s",
+                                   self.model_name, e)
+                # 兼容旧方式：用构造函数传入的 model_name
+                model_path = _resolve_model_path(self.model_name)
+                self._ef = LocalBgeEmbeddingFunction(
+                    model_path=model_path,
+                    device=self.device,
+                    model_name=self.model_name,
+                )
         return self._ef
 
     def _get_collection(self):
@@ -238,7 +485,82 @@ class ChromaRetriever:
                 embedding_function=ef,
                 metadata={"hnsw:space": "cosine"},
             )
+            # V6.4: 检测维度不匹配（切换嵌入模型后旧向量库无法复用）
+            self._check_dimension_compatibility()
         return self._collection
+
+    def _check_dimension_compatibility(self) -> None:
+        """检测现有向量与当前嵌入模型的维度是否匹配
+
+        V6.4: 切换嵌入模型（如 bge-small 512维 → bge-m3 1024维）后，
+        旧向量库的维度不兼容，ChromaDB 查询时会报维度不匹配错误。
+        这里提前检测并自动清理，避免查询时才报错。
+
+        检测策略：
+        1. 尝试用 collection.peek() 取一条样本向量看维度
+        2. 如果 peek 报错（HNSW 损坏），说明索引不可用，直接重置（上层会重建）
+        3. 如果维度不匹配，重置 collection
+        """
+        if not self._collection:
+            return
+        try:
+            count = self._collection.count()
+            if count == 0:
+                return  # 空集合无需检测
+
+            # 推断当前模型的目标维度
+            expected_dim = 0
+            if isinstance(self._ef, LocalBgeEmbeddingFunction):
+                expected_dim = _get_model_dimension(self._ef.model_name)
+                if not expected_dim:
+                    try:
+                        model = self._ef._get_model()
+                        get_dim = getattr(model, 'get_embedding_dimension',
+                                          getattr(model, 'get_sentence_embedding_dimension', None))
+                        expected_dim = get_dim() if get_dim else 0
+                    except Exception:
+                        pass
+            elif isinstance(self._ef, ApiEmbeddingFunction):
+                expected_dim = self._ef.dimension or _get_model_dimension(self._ef.model)
+
+            if not expected_dim:
+                return  # 无法确定目标维度，跳过检测
+
+            # 尝试 peek 获取样本向量维度
+            existing_dim = 0
+            peek_failed = False
+            try:
+                sample = self._collection.peek(limit=1)
+                embeddings = sample.get("embeddings") if sample else None
+                # 注意：embeddings 可能是 numpy array，不能用 if embeddings 直接判断
+                if embeddings is not None and len(embeddings) > 0:
+                    existing_dim = len(embeddings[0])
+            except Exception as e:
+                # peek 报错通常是 HNSW 损坏（如 "Error finding id"）
+                peek_failed = True
+                _get_log().warning(
+                    "[向量库异常] peek 失败（可能 HNSW 损坏或维度不兼容）: %s", e
+                )
+
+            if peek_failed:
+                # HNSW 损坏，直接重置（上层会触发重建）
+                _get_log().warning(
+                    "[向量库重置] HNSW 索引不可用，重置 collection=%s（目标模型=%s %d维）",
+                    self.collection_name, getattr(self._ef, 'model_name', ''), expected_dim
+                )
+                self._reset_collection(reason="HNSW 损坏或维度不兼容（peek 失败）")
+                return
+
+            if existing_dim > 0 and existing_dim != expected_dim:
+                _get_log().warning(
+                    "[维度不匹配] 现有向量维度=%d, 当前模型=%s 维度=%d，自动清理旧向量库",
+                    existing_dim, getattr(self._ef, 'model_name', ''), expected_dim
+                )
+                self._reset_collection(
+                    reason=f"嵌入模型切换: {existing_dim}维 → {expected_dim}维"
+                )
+        except Exception as e:
+            _get_log().debug("维度兼容性检测跳过: %s", e)
 
     def _reset_collection(self, reason: str = "") -> None:
         """重置 collection（删除损坏的 HNSW 索引，下次访问会自动重建空集合）
@@ -345,7 +667,7 @@ class ChromaRetriever:
 
     # ---------- 索引构建 ----------
 
-    def build_index(self, chunks: List[Dict[str, Any]], batch_size: int = 64) -> bool:
+    def build_index(self, chunks: List[Dict[str, Any]], batch_size: int = 16) -> bool:
         """构建向量索引（会清空原有 collection 重新写入）
 
         Args:
@@ -400,13 +722,27 @@ class ChromaRetriever:
 
             # 批量写入（V6.1: 用 upsert 代替 add，跨批次 ID 冲突时自动覆盖）
             total = len(ids)
+            batches = (total + batch_size - 1) // batch_size
+            _get_log().info("开始批量写入: %d 文档, %d 批次, batch_size=%d",
+                            total, batches, batch_size)
             for i in range(0, total, batch_size):
                 end = min(i + batch_size, total)
-                collection.upsert(
-                    ids=ids[i:end],
-                    documents=documents[i:end],
-                    metadatas=metadatas[i:end],
-                )
+                batch_idx = i // batch_size + 1
+                _get_log().debug("写入批次 %d/%d: 文档 %d-%d", batch_idx, batches, i, end-1)
+                try:
+                    if collection is None:
+                        collection = self._get_collection()
+                        if collection is None:
+                            raise RuntimeError("Collection 不存在，无法继续写入")
+                    collection.upsert(
+                        ids=ids[i:end],
+                        documents=documents[i:end],
+                        metadatas=metadatas[i:end],
+                    )
+                    _get_log().debug("批次 %d/%d 写入完成", batch_idx, batches)
+                except Exception as e:
+                    _get_log().error("批次 %d/%d 写入失败: %s", batch_idx, batches, e)
+                    raise
             _get_log().info("ChromaDB 索引构建完成: %d 文档 → collection=%s",
                             total, self.collection_name)
 
@@ -699,6 +1035,12 @@ class ChromaRetriever:
     def _do_load(self) -> bool:
         """load 的内部实现（不含 HNSW 恢复逻辑）"""
         collection = self._get_collection()
+        # V6.4: _get_collection 可能触发维度检测并重置 collection
+        # 重置后 self._collection 为 None，这里需要重新获取
+        if collection is None:
+            collection = self._get_collection()
+            if collection is None:
+                return False
         count = collection.count()
         if count > 0:
             # 拉取全部文档到内存（兼容 documents 属性）

@@ -379,7 +379,7 @@ class LlmSettingsRequest(BaseModel):
 class EmbeddingSettingsRequest(BaseModel):
     """嵌入 API 设置请求"""
     mode: str = "local"  # local / api
-    local_model: str = "BAAI/bge-small-zh-v1.5"
+    local_model: str = "BAAI/bge-m3"
     local_device: str = "auto"
     provider: str = "openai"
     api_key: str = ""
@@ -809,19 +809,42 @@ def get_embedding_settings():
         'reuse_llm_key': settings.embedding.reuse_llm_key,
         'available': settings.embedding.available,
         'is_local': settings.embedding.is_local,
+        # V6.4: 当前配置签名，前端可用于显示是否需要重建
+        'signature': _embedding_signature(settings.embedding),
     }
 
 
 @app.post("/api/embedding_settings")
 def set_embedding_settings(req: EmbeddingSettingsRequest):
-    """保存嵌入 API 设置到 .env"""
+    """保存嵌入 API 设置到 .env
+
+    V6.4: 自动解析 provider 的 base_url/default_model，检测模型变更返回 need_rebuild
+    """
+    # 记录旧配置，用于检测是否需要重建向量库
+    old_signature = _embedding_signature(settings.embedding)
+
+    # 自动解析 provider 的 base_url 和默认模型（API 模式）
+    base_url = req.base_url
+    model = req.model
+    if req.mode == "api" and req.provider:
+        try:
+            from llm.providers import get_embedding_provider
+            p = get_embedding_provider(req.provider)
+            if p:
+                if not base_url:
+                    base_url = p.base_url
+                if not model:
+                    model = p.default_model
+        except Exception:
+            pass
+
     settings.embedding.mode = req.mode
     settings.embedding.local_model = req.local_model
     settings.embedding.local_device = req.local_device
     settings.embedding.provider = req.provider
     settings.embedding.api_key = req.api_key
-    settings.embedding.base_url = req.base_url
-    settings.embedding.model = req.model
+    settings.embedding.base_url = base_url
+    settings.embedding.model = model
     settings.embedding.reuse_llm_key = req.reuse_llm_key
 
     try:
@@ -831,12 +854,16 @@ def set_embedding_settings(req: EmbeddingSettingsRequest):
             'EMBEDDING_LOCAL_DEVICE': req.local_device,
             'EMBEDDING_PROVIDER': req.provider,
             'EMBEDDING_API_KEY': req.api_key,
-            'EMBEDDING_BASE_URL': req.base_url,
-            'EMBEDDING_MODEL': req.model,
+            'EMBEDDING_BASE_URL': base_url,
+            'EMBEDDING_MODEL': model,
             'EMBEDDING_REUSE_LLM_KEY': str(req.reuse_llm_key).lower(),
         })
     except Exception as e:
         sys_log.warning("持久化嵌入配置到 .env 失败: %s", e, exc_info=True)
+
+    # 检测模型是否变更（需要重建向量库）
+    new_signature = _embedding_signature(settings.embedding)
+    need_rebuild = old_signature != new_signature
 
     # 失效已缓存的引擎（嵌入模型可能变了）
     with _agent_engine_lock:
@@ -844,7 +871,23 @@ def set_embedding_settings(req: EmbeddingSettingsRequest):
         global _agent_engine
         _agent_engine = None
 
-    return {'ok': True, 'mode': settings.embedding.mode, 'available': settings.embedding.available}
+    return {
+        'ok': True,
+        'mode': settings.embedding.mode,
+        'available': settings.embedding.available,
+        'need_rebuild': need_rebuild,
+    }
+
+
+def _embedding_signature(cfg) -> str:
+    """生成嵌入配置签名，用于检测是否需要重建向量库
+
+    只要 mode + 模型名 + provider 变化，就认为需要重建。
+    """
+    if cfg.is_local:
+        return f"local:{cfg.local_model}"
+    else:
+        return f"api:{cfg.provider}:{cfg.model}"
 
 
 @app.get("/api/translation_settings")

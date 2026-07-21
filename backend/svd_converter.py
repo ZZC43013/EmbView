@@ -83,14 +83,23 @@ def parse_bit_range(bit_range: Optional[str]) -> Tuple[Optional[int], Optional[i
 
 
 def get_base_periph_name(name: str) -> str:
-    """提取外设基础名（去除实例编号），如 GPIOA → GPIO, USART2 → USART
+    """提取外设基础名（去除实例编号/字母后缀）
+
+    GPIOA → GPIO, USART2 → USART, TIM1 → TIM, ADC1 → ADC
+    但 CRC/DAC/FLASH 等不以字母后缀区分实例的外设保持不变（避免 CRC→CR 误匹配）
 
     第一阶段：正则快速提取。
     """
     if not name:
         return name
+    # 1. 数字后缀（USART1, TIM2, ADC1, DMA1）
     m = re.match(r'^(.*?)(\d+)$', name)
     if m and m.group(1):
+        return m.group(1)
+    # 2. GPIO 字母后缀（GPIOA-GPIOG）——只对 GPIO 特殊处理
+    #    避免把 CRC→CR、DAC→DA 等误匹配（这些不是字母后缀实例）
+    m = re.match(r'^(GPIO)([A-G])$', name)
+    if m:
         return m.group(1)
     return name
 
@@ -110,7 +119,9 @@ GROUP_MAPPING = {
     'SysTick': 'System',
     'STK': 'System',
     'FLASH': 'System',
+    'SYSCFG': 'System',
     'DBGMCU': 'Debug',
+    'DBG': 'Debug',
     'DMA': 'DMA',
     'DMAMUX': 'DMA',
     'TIM': 'Timer',
@@ -121,21 +132,33 @@ GROUP_MAPPING = {
     'DAC': 'Analog',
     'COMP': 'Analog',
     'OPAMP': 'Analog',
-    'USART': 'Connectivity',
-    'UART': 'Connectivity',
-    'SPI': 'Connectivity',
-    'I2C': 'Connectivity',
-    'I2S': 'Connectivity',
-    'CAN': 'Connectivity',
-    'USB': 'Connectivity',
-    'ETH': 'Connectivity',
-    'SDIO': 'Connectivity',
-    'QUADSPI': 'Connectivity',
+    # —— 通信外设按协议细分（V6.3.2）——
+    'USART': 'UART',
+    'UART': 'UART',
+    'SPI': 'SPI',
+    'I2C': 'I2C',
+    'I2S': 'I2S',
+    'CAN': 'CAN',
+    'USB': 'USB',
+    'OTG': 'USB',          # OTG_FS_*, OTG_HS_*
+    'SDIO': 'SDIO',
+    'ETH': 'Ethernet',
+    'Ethernet': 'Ethernet',  # Ethernet_DMA/MAC/MMC/PTP
+    # —— 存储 / 高速总线 ——
+    'QUADSPI': 'Memory',
     'FSMC': 'Memory',
     'FMC': 'Memory',
+    # —— 安全 / 加密（V6.3.2 新增）——
+    'CRYP': 'Security',
+    'HASH': 'Security',
+    'RNG': 'Security',
+    # —— 显示 / 摄像头 / 音频（V6.3.2 新增）——
+    'LTDC': 'Display',
+    'DCMI': 'Camera',
+    'SAI': 'Audio',
+    # —— 内核 ——
     'FPU': 'Core',
     'MPU': 'Core',
-    'SYSCFG': 'System',
 }
 
 GROUP_DESC_ZH = {
@@ -144,10 +167,23 @@ GROUP_DESC_ZH = {
     'DMA': '直接内存访问',
     'Timer': '定时器',
     'Analog': '模拟外设',
-    'Connectivity': '通信接口',
+    'UART': '串口',
+    'SPI': 'SPI 总线',
+    'I2C': 'I2C 总线',
+    'I2S': 'I2S 音频总线',
+    'CAN': 'CAN 总线',
+    'USB': 'USB 接口',
+    'SDIO': 'SD 卡接口',
+    'Ethernet': '以太网',
     'Watchdog': '看门狗',
     'Memory': '存储控制器',
     'Core': '处理器内核',
+    'Debug': '调试支持',
+    'Security': '安全与加密',
+    'Display': '显示控制器',
+    'Camera': '摄像头接口',
+    'Audio': '音频接口',
+    'Other': '其他',
 }
 
 GROUP_DESC_EN = {
@@ -156,10 +192,23 @@ GROUP_DESC_EN = {
     'DMA': 'Direct memory access',
     'Timer': 'Timer and counters',
     'Analog': 'Analog peripherals',
-    'Connectivity': 'Communication interfaces',
+    'UART': 'UART serial',
+    'SPI': 'SPI bus',
+    'I2C': 'I2C bus',
+    'I2S': 'I2S audio',
+    'CAN': 'CAN bus',
+    'USB': 'USB interface',
+    'SDIO': 'SD card interface',
+    'Ethernet': 'Ethernet',
     'Watchdog': 'Watchdog timers',
     'Memory': 'Memory controllers',
     'Core': 'Processor core',
+    'Debug': 'Debug support',
+    'Security': 'Security and crypto',
+    'Display': 'Display controller',
+    'Camera': 'Camera interface',
+    'Audio': 'Audio interface',
+    'Other': 'Other',
 }
 
 
