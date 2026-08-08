@@ -15,9 +15,10 @@
 """
 from __future__ import annotations
 
-import os
 from pathlib import Path
-from typing import List, Optional
+from typing import List
+
+from runtime_utils import auto_torch_device
 
 # 日志（懒导入）
 _log = None
@@ -142,17 +143,6 @@ def _download_model_files(model_name: str, local_dir: Path,
     return True
 
 
-def _auto_device() -> str:
-    """自动检测设备：有 CUDA 用 CUDA，否则 CPU"""
-    try:
-        import torch
-        if torch.cuda.is_available():
-            return "cuda"
-    except ImportError:
-        pass
-    return "cpu"
-
-
 # 模型缓存：{(src, tgt): (tokenizer, model, device)}
 _model_cache: dict = {}
 
@@ -172,7 +162,7 @@ def _load_model(src_lang: str, tgt_lang: str):
         raise ValueError(f"不支持的语言对: {src_lang} → {tgt_lang}（仅支持 en↔zh）")
 
     model_path = _resolve_model_path(model_name)
-    device = _auto_device()
+    device = auto_torch_device()
 
     _get_log().info("加载本地翻译模型 %s (%s → %s, device=%s)...",
                     model_path, src_lang, tgt_lang, device)

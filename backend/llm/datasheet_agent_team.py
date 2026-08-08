@@ -14,8 +14,6 @@
 """
 from __future__ import annotations
 
-import json
-import os
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Any, Callable
@@ -37,7 +35,7 @@ from reliable_llm import ReliableLLM, LLMError, format_error_for_user
 
 from extractors.structured_pdf import (
     StructuredPdfDocument, ChapterIndex,
-    parse_to_structured, get_cache_dir
+    parse_to_structured,
 )
 
 

@@ -15,7 +15,6 @@ LangChain Agent 团队 - 基于层次化PDF结构的芯片数据手册解析
 """
 from __future__ import annotations
 
-import json
 import concurrent.futures
 from typing import Dict, List, Optional, Any, Callable
 from pathlib import Path
@@ -45,7 +44,7 @@ from extractors.svd_json_schema import (
 )
 from extractors.structured_pdf import (
     StructuredPdfDocument, ChapterIndex,
-    parse_to_structured, get_cache_dir
+    parse_to_structured,
 )
 
 
@@ -1032,16 +1031,6 @@ class LangChainAgentTeam:
             ),
             peripherals=[],
         )
-
-    def _get_resource_text(self, doc: StructuredPdfDocument,
-                           resource_type: str, max_chars: int = 15000) -> str:
-        """从 walker 标记的资源章节中提取文本；若没有则回退到全文搜索"""
-        chapter_ids = self._resource_chapters.get(resource_type, [])
-        text = ""
-        if chapter_ids:
-            for cid in chapter_ids[:3]:
-                text += doc.get_subtree_text(cid, max_chars=max_chars) + "\n"
-        return text
 
     def _extract_memory_map(self, doc: StructuredPdfDocument) -> List[MemoryRegion]:
         """从内存映射表中提取 Flash/RAM/外设等存储区域"""

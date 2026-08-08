@@ -96,7 +96,11 @@ python -m venv venv
 pip install -r backend\requirements.txt
 ```
 
-当前 `backend/requirements.txt` 是基础依赖清单。使用 LLM、本地翻译或桌面打包能力时，还需安装对应的 LangChain/OpenAI、Transformers/Torch 或 PyInstaller 依赖；详见 [技术路线的当前边界](docs/技术路线.md#9-当前边界与演进建议)。
+`backend/requirements.txt` 包含服务、LLM 和 RAG 基础依赖。使用本地 Opus-MT 翻译时安装：
+
+```powershell
+pip install -r backend\requirements-local-ai.txt
+```
 
 ### 配置
 
@@ -118,6 +122,9 @@ Copy-Item .env.example .env
 | `TRANSLATION_MODE` | `llm`、`local` 或 `api` | `llm` |
 | `CHIPS_DIR` | 芯片数据根目录 | `data/chips` |
 | `SERVER_PORT` | 直接运行后端时的端口 | `8000` |
+| `SERVER_HOST` | 服务监听地址 | `127.0.0.1` |
+| `CORS_ORIGINS` | 分离前端的可信 Origin，逗号分隔 | 空 |
+| `TASK_MAX_WORKERS` | 后台解析任务最大并发数 | `2` |
 
 全部选项以 [.env.example](.env.example) 和 [backend/config.py](backend/config.py) 为准，也可在前端设置面板中调整模型、Embedding 和翻译配置。
 
@@ -134,7 +141,7 @@ python embview_app.py
 也可以直接运行后端：
 
 ```powershell
-python -m uvicorn backend.fastapi_app:app --host 0.0.0.0 --port 8000
+python -m uvicorn backend.fastapi_app:app --host 127.0.0.1 --port 8000
 ```
 
 访问 `http://localhost:8000/frontend/index.html`。
@@ -207,5 +214,5 @@ pyinstaller EmbView.spec --clean
 
 - 工作区中的 ECharts 和 marked 仍通过 CDN 加载，完全离线使用前需要本地化。
 - 基础依赖清单尚未覆盖所有可选 AI、翻译和打包能力。
-- 异步任务状态保存在当前 Python 进程内，适合本机单实例运行。
+- 异步任务使用有限线程池，但状态仍保存在当前 Python 进程内，适合本机单实例运行。
 - `frontend/index.html` 是较大的单文件应用，继续扩展前建议按功能模块拆分。

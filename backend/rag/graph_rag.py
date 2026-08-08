@@ -35,7 +35,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional
 
 # 日志（懒导入）
 _log = None
@@ -91,7 +91,9 @@ _REGISTER_PATTERN = re.compile(
     r'(?![A-Za-z0-9_])'
 )
 # 十六进制地址：0x40010800
-_ADDRESS_PATTERN = re.compile(r'\b0x[0-9A-Fa-f]{4,8}\b')
+# V6.3.1: 与外设/寄存器正则保持一致，用 lookbehind/lookahead 代替 \b
+# （Python 3 Unicode 模式下中文是 word char，\b 在中英边界失效，如"基地址0x40010800"无法匹配）
+_ADDRESS_PATTERN = re.compile(r'(?<![A-Za-z0-9_])0x[0-9A-Fa-f]{4,8}(?![A-Za-z0-9_])')
 
 
 def extract_entities_from_text(text: str) -> List[Dict[str, str]]:
@@ -203,7 +205,9 @@ def llm_extract_entities(
         try:
             return llm.chat_json(
                 system_prompt="你是嵌入式领域的实体关系抽取专家。",
-                user_prompt=_EXTRACT_PROMPT.format(text=snippet),
+                # 提示词中含 JSON 示例花括号，不能用 str.format，
+                # 否则会在真正调用 LLM 之前触发 KeyError。
+                user_prompt=_EXTRACT_PROMPT.replace("{text}", snippet),
                 temperature=0.1,
             )
         except Exception as e:
@@ -215,7 +219,7 @@ def llm_extract_entities(
             from langchain_core.messages import SystemMessage, HumanMessage
             messages = [
                 SystemMessage(content="你是嵌入式领域的实体关系抽取专家。"),
-                HumanMessage(content=_EXTRACT_PROMPT.format(text=snippet)),
+                HumanMessage(content=_EXTRACT_PROMPT.replace("{text}", snippet)),
             ]
             response = llm.invoke(messages)
             output = response.content if hasattr(response, 'content') else str(response)
@@ -394,6 +398,10 @@ class ChipKnowledgeGraph:
         self.nodes: Dict[str, Dict[str, Any]] = {}  # {entity_name: node_dict}
         self.edges: List[Dict[str, Any]] = []       # [{src, dst, type, weight}]
         self._edge_index: Dict[str, List[Dict]] = {}  # {src: [edge_dict, ...]}
+        # V6.4.3: 反向边索引（dst → edges），加速 find_neighbors 的反向遍历
+        self._edge_index_by_dst: Dict[str, List[Dict]] = {}
+        # V6.4.3: 边去重集合，O(1) 判断是否已存在
+        self._edge_dedup: set = set()
         self._loaded = False
 
     def load(self) -> bool:
@@ -406,8 +414,15 @@ class ChipKnowledgeGraph:
         try:
             with open(path, 'r', encoding='utf-8') as f:
                 data = json.load(f)
-            self.nodes = data.get("nodes", {})
-            self.edges = data.get("edges", [])
+            self.nodes = data.get("nodes") or {}
+            self.edges = data.get("edges") or []
+            # V6.4.3: 字段归一化，防止旧版本或人工编辑写入 null 导致下游崩溃
+            for node in self.nodes.values():
+                if not isinstance(node, dict):
+                    continue
+                node["zh"] = node.get("zh") or []
+                node["en"] = node.get("en") or []
+                node["chunk_ids"] = node.get("chunk_ids") or []
             self._rebuild_edge_index()
             self._loaded = True
             _get_log().info("[GraphRAG] 从磁盘加载图谱: %d 节点, %d 边 (chip=%s)",
@@ -434,13 +449,20 @@ class ChipKnowledgeGraph:
             _get_log().error("保存图谱失败: %s", e)
 
     def _rebuild_edge_index(self):
-        """重建边索引（src → edges）"""
+        """重建边索引（src → edges）和反向索引（dst → edges）"""
         self._edge_index = {}
+        self._edge_index_by_dst = {}
+        self._edge_dedup = set()
         for e in self.edges:
             src = e.get("src", "")
-            if src not in self._edge_index:
-                self._edge_index[src] = []
-            self._edge_index[src].append(e)
+            dst = e.get("dst", "")
+            etype = e.get("type", "")
+            # 正向索引
+            self._edge_index.setdefault(src, []).append(e)
+            # 反向索引
+            self._edge_index_by_dst.setdefault(dst, []).append(e)
+            # 去重集合
+            self._edge_dedup.add((src, dst, etype))
 
     def add_node(self, name: str, node_type: str = "term",
                  zh: Optional[List[str]] = None,
@@ -454,16 +476,19 @@ class ChipKnowledgeGraph:
         if name in self.nodes:
             node = self.nodes[name]
             if zh:
+                node_zh = node.get("zh") or []
                 for z in zh:
-                    if z and z not in node.get("zh", []):
+                    if z and z not in node_zh:
                         node.setdefault("zh", []).append(z)
             if en:
+                node_en = node.get("en") or []
                 for e in en:
-                    if e and e not in node.get("en", []):
+                    if e and e not in node_en:
                         node.setdefault("en", []).append(e)
             if chunk_ids:
+                node_cids = node.get("chunk_ids") or []
                 for cid in chunk_ids:
-                    if cid and cid not in node.get("chunk_ids", []):
+                    if cid and cid not in node_cids:
                         node.setdefault("chunk_ids", []).append(cid)
         else:
             self.nodes[name] = {
@@ -482,20 +507,21 @@ class ChipKnowledgeGraph:
         if not src or not dst or src == dst:
             return
 
-        # 去重：相同 src+dst+type 不重复加
-        for e in self.edges:
-            if e.get("src") == src and e.get("dst") == dst and e.get("type") == edge_type:
-                return
+        # 去重：O(1) 集合查找（V6.4.3 替代原 O(N) 线性扫描）
+        dedup_key = (src, dst, edge_type)
+        if dedup_key in self._edge_dedup:
+            return
 
-        self.edges.append({
+        self._edge_dedup.add(dedup_key)
+        edge_dict = {
             "src": src,
             "dst": dst,
             "type": edge_type,
             "weight": weight,
-        })
-        self._edge_index.setdefault(src, []).append({
-            "src": src, "dst": dst, "type": edge_type, "weight": weight,
-        })
+        }
+        self.edges.append(edge_dict)
+        self._edge_index.setdefault(src, []).append(edge_dict)
+        self._edge_index_by_dst.setdefault(dst, []).append(edge_dict)
 
     def find_node(self, name: str) -> Optional[Dict[str, Any]]:
         """查找节点（支持中英别名匹配）
@@ -504,9 +530,13 @@ class ChipKnowledgeGraph:
         1. 精确匹配 id
         2. 大小写不敏感匹配 id
         3. 中英别名匹配
-        4. 前缀匹配（查 "USART" 匹配 "USART1"/"USART2"，仅当无精确匹配时）
-           返回第一个前缀匹配的节点
+
+        通称前缀展开由 find_nodes_by_prefix 专门处理，避免只返回第一个实例。
+        V6.4.3: 入参做 strip，与 add_node 保持对称，避免带空格的查询命中失败
         """
+        if not name:
+            return None
+        name = name.strip()
         if not name:
             return None
 
@@ -519,20 +549,10 @@ class ChipKnowledgeGraph:
         for node_id, node in self.nodes.items():
             if node_id.lower() == name_lower:
                 return node
-            # 3. 中英别名匹配
-            for alias in node.get("zh", []) + node.get("en", []):
+            # 3. 中英别名匹配（V6.4.3: 防御 null，用 or []）
+            for alias in (node.get("zh") or []) + (node.get("en") or []):
                 if alias.lower() == name_lower:
                     return node
-
-        # 4. 前缀匹配（仅英文大写通称，如 "USART" → "USART1"）
-        # 要求：name 全大写字母（避免误匹配），且长度 >= 3
-        if name.isupper() and len(name) >= 3 and name.isalpha():
-            for node_id, node in self.nodes.items():
-                # 节点 id 以 name 开头，且后面跟字母或数字（如 USART1, GPIOA）
-                if node_id.startswith(name) and len(node_id) > len(name):
-                    suffix = node_id[len(name):]
-                    if suffix and (suffix[0].isalnum()):
-                        return node
 
         return None
 
@@ -615,20 +635,18 @@ class ChipKnowledgeGraph:
                             })
                             next_level.append(dst)
                 # 反向边（belongs_to 的反向就是 contains）
-                for node_id2, edges in self._edge_index.items():
-                    if node_id2 in visited:
-                        continue
-                    for edge in edges:
-                        if edge.get("dst") == node_id:
-                            if node_id2 not in visited:
-                                visited.add(node_id2)
-                                if node_id2 in self.nodes:
-                                    result.append({
-                                        "node": self.nodes[node_id2],
-                                        "depth": depth,
-                                        "via_edge": {**edge, "reverse": True},
-                                    })
-                                    next_level.append(node_id2)
+                # V6.4.3: 用反向索引 O(1) 查找，替代原 O(N) 全量扫描
+                for edge in self._edge_index_by_dst.get(node_id, []):
+                    src_id = edge.get("src", "")
+                    if src_id and src_id not in visited:
+                        visited.add(src_id)
+                        if src_id in self.nodes:
+                            result.append({
+                                "node": self.nodes[src_id],
+                                "depth": depth,
+                                "via_edge": {**edge, "reverse": True},
+                            })
+                            next_level.append(src_id)
             current_level = next_level
 
         return result
@@ -642,18 +660,18 @@ class ChipKnowledgeGraph:
 
         start_node = self.find_node(entity)
         if start_node:
-            chunk_ids.extend(start_node.get("chunk_ids", []))
+            chunk_ids.extend(start_node.get("chunk_ids") or [])
             # 图遍历找邻居
             for neighbor in self.find_neighbors(entity, max_depth=max_depth):
-                chunk_ids.extend(neighbor["node"].get("chunk_ids", []))
+                chunk_ids.extend(neighbor["node"].get("chunk_ids") or [])
         else:
             # 精确匹配失败 → 前缀扩展（如 "USART" → USART1/USART2/...）
             prefix_nodes = self.find_nodes_by_prefix(entity)
             for node in prefix_nodes:
-                chunk_ids.extend(node.get("chunk_ids", []))
+                chunk_ids.extend(node.get("chunk_ids") or [])
                 # 也取每个实例的邻居（如 USART1 contains CR1）
                 for neighbor in self.find_neighbors(node["id"], max_depth=max_depth):
-                    chunk_ids.extend(neighbor["node"].get("chunk_ids", []))
+                    chunk_ids.extend(neighbor["node"].get("chunk_ids") or [])
 
         # 去重保序
         seen = set()
@@ -669,6 +687,7 @@ class ChipKnowledgeGraph:
         chunks: List[Dict[str, Any]],
         llm: Any = None,
         use_llm: bool = True,
+        max_llm_chunks: int = 0,
     ) -> Dict[str, int]:
         """从 chunk 列表构建知识图谱
 
@@ -676,11 +695,13 @@ class ChipKnowledgeGraph:
             chunks: [{"id": "pdf_123", "content": "...", "source_type": "pdf", ...}]
             llm: LLM 实例（可选）
             use_llm: 是否用 LLM 抽取（False 则纯正则）
+            max_llm_chunks: 本次最多调用 LLM 的 chunk 数，0 表示禁用
 
         Returns:
             {"nodes": N, "edges": M, "chunks_processed": K}
         """
         stats = {"nodes": 0, "edges": 0, "chunks_processed": 0}
+        llm_chunks_processed = 0
 
         # 加载已有图谱
         self.load()
@@ -715,8 +736,10 @@ class ChipKnowledgeGraph:
                         stats["edges"] += 1
 
             # 3. LLM 抽取（慢，可选）
-            if use_llm and llm and len(content) > 100:
+            if (use_llm and llm and max_llm_chunks > 0
+                    and llm_chunks_processed < max_llm_chunks and len(content) > 100):
                 result = llm_extract_entities(content, llm, max_chars=1500)
+                llm_chunks_processed += 1
                 if result and isinstance(result, dict):
                     llm_entities = result.get("entities", [])
                     llm_relations = result.get("relations", [])
@@ -749,6 +772,8 @@ class ChipKnowledgeGraph:
 
         # 持久化
         self.save()
+        # V6.4.3: 重建后清缓存，避免下游 get_graph() 拿到旧实例
+        clear_graph_cache(self.chip_name)
         _get_log().info("[GraphRAG] 图谱构建完成: %d 节点, %d 边, %d chunk (chip=%s)",
                         len(self.nodes), len(self.edges), stats["chunks_processed"],
                         self.chip_name)

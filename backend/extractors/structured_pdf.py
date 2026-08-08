@@ -15,9 +15,13 @@ from __future__ import annotations
 
 import json
 import hashlib
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Dict, Any
+
+
+PDF_CACHE_VERSION = "2.0"
 
 try:
     from .pdf_parser import PDFParser, ParsedDocument, ChapterNode
@@ -33,8 +37,10 @@ class ChapterContent:
     level: int
     page_start: int
     page_end: int
+    start_y: float = 0.0
+    content_page_end: int = 0
+    content_end_y: float = 0.0
     text: str = ""
-    text_length: int = 0
     tables: List[Dict[str, Any]] = field(default_factory=list)
     table_count: int = 0
     word_count: int = 0
@@ -47,8 +53,10 @@ class ChapterContent:
             "level": self.level,
             "page_start": self.page_start,
             "page_end": self.page_end,
+            "start_y": self.start_y,
+            "content_page_end": self.content_page_end,
+            "content_end_y": self.content_end_y,
             "text": self.text,
-            "text_length": self.text_length,
             "tables": self.tables,
             "table_count": self.table_count,
             "word_count": self.word_count,
@@ -63,8 +71,10 @@ class ChapterContent:
             level=data["level"],
             page_start=data["page_start"],
             page_end=data["page_end"],
+            start_y=float(data.get("start_y", 0.0)),
+            content_page_end=data.get("content_page_end", data["page_end"]),
+            content_end_y=float(data.get("content_end_y", 0.0)),
             text=data.get("text", ""),
-            text_length=data.get("text_length", 0),
             tables=data.get("tables", []),
             table_count=data.get("table_count", 0),
             word_count=data.get("word_count", 0),
@@ -80,6 +90,9 @@ class ChapterIndex:
     level: int
     page_start: int
     page_end: int
+    start_y: float = 0.0
+    content_page_end: int = 0
+    content_end_y: float = 0.0
     children: List["ChapterIndex"] = field(default_factory=list)
     parent_id: Optional[str] = None
     content_file: str = ""
@@ -98,6 +111,9 @@ class ChapterIndex:
             "level": self.level,
             "page_start": self.page_start,
             "page_end": self.page_end,
+            "start_y": self.start_y,
+            "content_page_end": self.content_page_end,
+            "content_end_y": self.content_end_y,
             "children": [c.to_dict() for c in self.children],
             "parent_id": self.parent_id,
             "content_file": self.content_file,
@@ -118,6 +134,9 @@ class ChapterIndex:
             level=data["level"],
             page_start=data["page_start"],
             page_end=data["page_end"],
+            start_y=float(data.get("start_y", 0.0)),
+            content_page_end=data.get("content_page_end", data["page_end"]),
+            content_end_y=float(data.get("content_end_y", 0.0)),
             parent_id=data.get("parent_id"),
             content_file=data.get("content_file", ""),
             text_preview=data.get("text_preview", ""),
@@ -139,14 +158,16 @@ class StructuredPdfDocument:
     pdf_hash: str
     total_pages: int
     title: str
-    author: str = ""
-    subject: str = ""
     chapter_tree: List[ChapterIndex] = field(default_factory=list)
     total_chapters: int = 0
     total_text_chars: int = 0
     total_tables: int = 0
     parse_time: float = 0.0
-    version: str = "1.0"
+    version: str = PDF_CACHE_VERSION
+    parse_status: str = "success"
+    parse_warnings: List[str] = field(default_factory=list)
+    text_page_count: int = 0
+    image_only_pages: List[int] = field(default_factory=list)
 
     _base_dir: Optional[Path] = field(default=None, repr=False)
     _content_cache: Dict[str, ChapterContent] = field(default_factory=dict, repr=False)
@@ -158,14 +179,16 @@ class StructuredPdfDocument:
             "pdf_hash": self.pdf_hash,
             "total_pages": self.total_pages,
             "title": self.title,
-            "author": self.author,
-            "subject": self.subject,
             "chapter_tree": [c.to_dict() for c in self.chapter_tree],
             "total_chapters": self.total_chapters,
             "total_text_chars": self.total_text_chars,
             "total_tables": self.total_tables,
             "parse_time": self.parse_time,
             "version": self.version,
+            "parse_status": self.parse_status,
+            "parse_warnings": self.parse_warnings,
+            "text_page_count": self.text_page_count,
+            "image_only_pages": self.image_only_pages,
         }
         if include_chapter_contents:
             contents = {}
@@ -183,13 +206,15 @@ class StructuredPdfDocument:
             pdf_hash=data["pdf_hash"],
             total_pages=data["total_pages"],
             title=data.get("title", ""),
-            author=data.get("author", ""),
-            subject=data.get("subject", ""),
             total_chapters=data.get("total_chapters", 0),
             total_text_chars=data.get("total_text_chars", 0),
             total_tables=data.get("total_tables", 0),
             parse_time=data.get("parse_time", 0.0),
             version=data.get("version", "1.0"),
+            parse_status=data.get("parse_status", "success"),
+            parse_warnings=list(data.get("parse_warnings", [])),
+            text_page_count=int(data.get("text_page_count", 0)),
+            image_only_pages=list(data.get("image_only_pages", [])),
         )
         doc.chapter_tree = [ChapterIndex.from_dict(c) for c in data.get("chapter_tree", [])]
         doc._base_dir = Path(base_dir) if base_dir else None
@@ -211,20 +236,49 @@ class StructuredPdfDocument:
         return result
 
     def find_chapter_by_title(self, keyword: str) -> Optional[ChapterIndex]:
-        keyword_lower = keyword.lower()
-        for ch in self.get_flat_chapters():
-            if keyword_lower in ch.title.lower():
-                return ch
-        return None
+        """按标题查找章节
 
-    def find_chapters_by_keywords(self, keywords: List[str]) -> List[ChapterIndex]:
-        results = []
-        keyword_lowers = [k.lower() for k in keywords]
+        V6.4.3: 引入匹配优先级，避免子串匹配返回错误章节
+        优先级：精确匹配 > 前缀匹配 > 单词边界子串匹配 > 普通子串匹配
+        """
+        if not keyword:
+            return None
+        keyword_lower = keyword.lower().strip()
+
+        exact_match = None
+        prefix_match = None
+        word_boundary_match = None
+        substring_match = None
+
+        import re as _re
+        # 单词边界正则（对短关键词 <4 字符强制要求单词边界，避免 "io" 匹配 "GPIO"）
+        short_keyword = len(keyword_lower) < 4
+        boundary_pattern = None
+        if short_keyword:
+            try:
+                boundary_pattern = _re.compile(
+                    r'(?<![A-Za-z0-9_])' + _re.escape(keyword_lower) + r'(?![A-Za-z0-9_])',
+                    _re.IGNORECASE
+                )
+            except _re.error:
+                boundary_pattern = None
+
         for ch in self.get_flat_chapters():
             title_lower = ch.title.lower()
-            if any(kw in title_lower for kw in keyword_lowers):
-                results.append(ch)
-        return results
+            if title_lower == keyword_lower:
+                exact_match = ch
+                break  # 精确匹配最高优先级，直接返回
+            if title_lower.startswith(keyword_lower):
+                if prefix_match is None:
+                    prefix_match = ch
+            if boundary_pattern and boundary_pattern.search(ch.title):
+                if word_boundary_match is None:
+                    word_boundary_match = ch
+            if keyword_lower in title_lower:
+                if substring_match is None:
+                    substring_match = ch
+
+        return exact_match or prefix_match or word_boundary_match or substring_match
 
     def load_chapter_content(self, chapter_id: str) -> Optional[ChapterContent]:
         if chapter_id in self._content_cache:
@@ -239,6 +293,7 @@ class StructuredPdfDocument:
 
         content_path = self._base_dir / chapter.content_file
         if not content_path.exists():
+            self.parse_warnings.append(f"章节缓存缺失: {chapter.content_file}")
             return None
 
         try:
@@ -247,7 +302,8 @@ class StructuredPdfDocument:
             content = ChapterContent.from_dict(data)
             self._content_cache[chapter_id] = content
             return content
-        except Exception:
+        except Exception as exc:
+            self.parse_warnings.append(f"章节缓存读取失败 {chapter.content_file}: {exc}")
             return None
 
     def _find_chapter_by_id(self, chapter_id: str) -> Optional[ChapterIndex]:
@@ -328,11 +384,13 @@ class StructuredPdfDocument:
 
 
 def compute_pdf_hash(pdf_path: str) -> str:
-    """计算PDF文件的hash，用于缓存判断"""
+    """流式计算 PDF 内容哈希，避免同名同大小文件复用错误缓存。"""
     path = Path(pdf_path)
-    stat = path.stat()
-    content = f"{path.name}_{stat.st_size}_{stat.st_mtime}"
-    return hashlib.md5(content.encode()).hexdigest()[:16]
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()[:20]
 
 
 def get_cache_dir(pdf_path: str, cache_root: Optional[str] = None) -> Path:
@@ -372,16 +430,19 @@ def parse_to_structured(
     cache_dir = get_cache_dir(pdf_path, cache_root)
     index_file = cache_dir / "index.json"
     
+    expected_hash = compute_pdf_hash(pdf_path)
     if not force_reparse and index_file.exists():
         try:
             with open(index_file, 'r', encoding='utf-8') as f:
                 data = json.load(f)
-            doc = StructuredPdfDocument.from_dict(data)
-            doc._base_dir = cache_dir
+            doc = StructuredPdfDocument.from_dict(data, base_dir=cache_dir)
+            if not _is_cache_valid(doc, cache_dir, expected_hash):
+                raise ValueError("PDF 缓存版本、内容哈希或章节文件不完整")
             if progress_callback:
                 progress_callback("cache_load", 0.1, "从缓存加载结构化PDF")
             return doc
         except Exception:
+            # 旧 schema、内容变更或不完整缓存均重新生成。
             pass
 
     if progress_callback:
@@ -394,123 +455,200 @@ def parse_to_structured(
         progress_callback("pdf_parse", 0.3, f"PDF解析完成，共{parsed.total_pages}页")
 
     chapters_dir = cache_dir / "chapters"
+    # 索引最后原子发布；重建中断时不能让旧索引指向半成品章节目录。
+    index_file.unlink(missing_ok=True)
+    if chapters_dir.exists():
+        shutil.rmtree(chapters_dir)
     chapters_dir.mkdir(parents=True, exist_ok=True)
 
+    def write_content(chapter_id: str, content: ChapterContent) -> str:
+        content_file = f"chapters/{chapter_id}.json"
+        content_path = cache_dir / content_file
+        content_tmp = content_path.with_suffix(".json.tmp")
+        with open(content_tmp, 'w', encoding='utf-8') as f:
+            json.dump(content.to_dict(), f, ensure_ascii=False)
+        content_tmp.replace(content_path)
+        return content_file
+
+    def chapter_progress(index: int, total: int):
+        if progress_callback and index % 10 == 0:
+            progress = 0.3 + 0.6 * (index / max(1, total))
+            progress_callback("chapter_extract", progress, f"提取章节 {index}/{total}")
+
+    chapter_tree, _, total_chapters, total_text_chars, total_tables = _build_chapter_records(
+        parsed,
+        content_writer=write_content,
+        progress_callback=chapter_progress,
+    )
+
+    parse_time = time.time() - start_time
+
+    doc = StructuredPdfDocument(
+        pdf_path=str(Path(pdf_path).resolve()),
+        pdf_hash=expected_hash,
+        total_pages=parsed.total_pages,
+        title=parsed.title,
+        chapter_tree=chapter_tree,
+        total_chapters=total_chapters,
+        total_text_chars=total_text_chars,
+        total_tables=total_tables,
+        parse_time=parse_time,
+        parse_status=parsed.parse_status,
+        parse_warnings=list(parsed.parse_warnings),
+        text_page_count=parsed.text_page_count,
+        image_only_pages=list(parsed.image_only_pages),
+    )
+    doc._base_dir = cache_dir
+    parsed.close()
+    doc._parsed_doc = parsed  # 保留已脱离文件句柄的数据，供正则补充复用
+
+    index_tmp = index_file.with_suffix(".json.tmp")
+    with open(index_tmp, 'w', encoding='utf-8') as f:
+        json.dump(doc.to_dict(), f, ensure_ascii=False, indent=2)
+    index_tmp.replace(index_file)
+
+    if progress_callback:
+        progress_callback("done", 1.0, f"结构化解析完成：{total_chapters}章节, {total_text_chars}字符")
+
+    return doc
+
+
+def structured_from_parsed(parsed: ParsedDocument) -> StructuredPdfDocument:
+    """将内存 ParsedDocument 显式适配为 StructuredPdfDocument，不依赖磁盘缓存。"""
+    chapter_tree, contents, total_chapters, total_text_chars, total_tables = _build_chapter_records(parsed)
+
+    path = Path(parsed.pdf_path)
+    if path.is_file():
+        pdf_hash = compute_pdf_hash(str(path))
+        resolved_path = str(path.resolve())
+    else:
+        identity = f"{parsed.pdf_path}:{parsed.total_pages}:{total_text_chars}"
+        pdf_hash = hashlib.sha256(identity.encode()).hexdigest()[:20]
+        resolved_path = parsed.pdf_path
+
+    doc = StructuredPdfDocument(
+        pdf_path=resolved_path,
+        pdf_hash=pdf_hash,
+        total_pages=parsed.total_pages,
+        title=parsed.title,
+        chapter_tree=chapter_tree,
+        total_chapters=total_chapters,
+        total_text_chars=total_text_chars,
+        total_tables=total_tables,
+        parse_status=parsed.parse_status,
+        parse_warnings=list(parsed.parse_warnings),
+        text_page_count=parsed.text_page_count,
+        image_only_pages=list(parsed.image_only_pages),
+    )
+    doc._content_cache = contents
+    doc._parsed_doc = parsed
+    return doc
+
+
+def _build_chapter_records(
+    parsed: ParsedDocument,
+    content_writer=None,
+    progress_callback=None,
+):
+    """统一构建章节内容和索引；磁盘与内存路径仅在内容存储方式上不同。"""
     flat_chapters = parsed.get_flat_chapters()
-    chapter_indices: Dict[str, ChapterIndex] = {}
+    index_by_node: Dict[int, ChapterIndex] = {}
+    contents: Dict[str, ChapterContent] = {}
     total_text_chars = 0
     total_tables = 0
 
-    for i, ch in enumerate(flat_chapters):
-        chapter_id = f"ch_{i:04d}"
-        
-        chapter_text = _extract_chapter_text(parsed, ch)
-        chapter_tables = _extract_chapter_tables(parsed, ch)
-        
-        text_preview = chapter_text[:200].replace("\n", " ").strip()
-        char_count = len(chapter_text)
-        word_count = len(chapter_text.split())
-        table_count = len(chapter_tables)
-        
-        has_registers = _detect_register_content(chapter_text, chapter_tables)
-        register_hint = _get_register_hint(chapter_text) if has_registers else ""
-        
+    for index, chapter in enumerate(flat_chapters):
+        chapter_id = f"ch_{index:04d}"
+        text = _extract_chapter_text(parsed, chapter)
+        tables = _extract_chapter_tables(parsed, chapter)
+        char_count = len(text)
+        word_count = len(text.split())
+        table_count = len(tables)
+        has_registers = _detect_register_content(text, tables)
+        register_hint = _get_register_hint(text) if has_registers else ""
         content = ChapterContent(
             chapter_id=chapter_id,
-            title=ch.title,
-            level=ch.level,
-            page_start=ch.page_start,
-            page_end=ch.page_end,
-            text=chapter_text,
-            text_length=char_count,
-            tables=chapter_tables,
+            title=chapter.title,
+            level=chapter.level,
+            page_start=chapter.page_start,
+            page_end=chapter.page_end,
+            start_y=chapter.start_y,
+            content_page_end=chapter.content_page_end,
+            content_end_y=chapter.content_end_y,
+            text=text,
+            tables=tables,
             table_count=table_count,
             word_count=word_count,
             char_count=char_count,
         )
-        
-        content_file = f"chapters/{chapter_id}.json"
-        content_path = cache_dir / content_file
-        with open(content_path, 'w', encoding='utf-8') as f:
-            json.dump(content.to_dict(), f, ensure_ascii=False)
-        
-        index_node = ChapterIndex(
+        content_file = content_writer(chapter_id, content) if content_writer else ""
+        if not content_writer:
+            contents[chapter_id] = content
+        index_by_node[id(chapter)] = ChapterIndex(
             chapter_id=chapter_id,
-            title=ch.title,
-            level=ch.level,
-            page_start=ch.page_start,
-            page_end=ch.page_end,
+            title=chapter.title,
+            level=chapter.level,
+            page_start=chapter.page_start,
+            page_end=chapter.page_end,
+            start_y=chapter.start_y,
+            content_page_end=chapter.content_page_end,
+            content_end_y=chapter.content_end_y,
             content_file=content_file,
-            text_preview=text_preview,
+            text_preview=text[:200].replace("\n", " ").strip(),
             char_count=char_count,
             word_count=word_count,
             table_count=table_count,
             has_registers=has_registers,
             register_hint=register_hint,
         )
-        chapter_indices[chapter_id] = index_node
-        
         total_text_chars += char_count
         total_tables += table_count
-        
-        if progress_callback and i % 10 == 0:
-            progress = 0.3 + 0.6 * (i / max(1, len(flat_chapters)))
-            progress_callback("chapter_extract", progress, f"提取章节 {i}/{len(flat_chapters)}")
+        if progress_callback:
+            progress_callback(index, len(flat_chapters))
 
     def build_tree(nodes: List[ChapterNode], parent_id: Optional[str] = None) -> List[ChapterIndex]:
         result = []
         for node in nodes:
-            idx = None
-            for cid, ci in chapter_indices.items():
-                if ci.title == node.title and ci.page_start == node.page_start:
-                    idx = ci
-                    break
-            if idx:
-                idx.parent_id = parent_id
-                idx.children = build_tree(node.children, idx.chapter_id)
-                result.append(idx)
+            item = index_by_node[id(node)]
+            item.parent_id = parent_id
+            item.children = build_tree(node.children, item.chapter_id)
+            result.append(item)
         return result
 
-    chapter_tree = build_tree(parsed.chapter_tree)
-
-    parse_time = time.time() - start_time
-
-    doc = StructuredPdfDocument(
-        pdf_path=str(Path(pdf_path).resolve()),
-        pdf_hash=compute_pdf_hash(pdf_path),
-        total_pages=parsed.total_pages,
-        title=parsed.title,
-        chapter_tree=chapter_tree,
-        total_chapters=len(flat_chapters),
-        total_text_chars=total_text_chars,
-        total_tables=total_tables,
-        parse_time=parse_time,
+    return (
+        build_tree(parsed.chapter_tree),
+        contents,
+        len(flat_chapters),
+        total_text_chars,
+        total_tables,
     )
-    doc._base_dir = cache_dir
-    doc._parsed_doc = parsed  # 保留底层 ParsedDocument，供正则补充复用，避免重复解析
-
-    with open(index_file, 'w', encoding='utf-8') as f:
-        json.dump(doc.to_dict(), f, ensure_ascii=False, indent=2)
-
-    if progress_callback:
-        progress_callback("done", 1.0, f"结构化解析完成：{len(flat_chapters)}章节, {total_text_chars}字符")
-
-    return doc
 
 
 def _extract_chapter_text(parsed: ParsedDocument, chapter: ChapterNode) -> str:
     texts = []
-    for page_num in range(chapter.page_start, min(chapter.page_end + 1, parsed.total_pages)):
-        for block in parsed.text_blocks:
-            if block.page == page_num:
-                texts.append(block.text)
+    end_page = min(chapter.content_page_end, parsed.total_pages - 1)
+    for page_num in range(chapter.page_start, end_page + 1):
+        for block in parsed.get_blocks_by_page(page_num):
+            block_y = (block.bbox[1] + block.bbox[3]) / 2
+            if page_num == chapter.page_start and chapter.start_y and block_y < chapter.start_y - 5:
+                continue
+            # V6.4.3: content_end_y > 0 显式判断（0.0 作为"无过滤"哨兵，避免 falsy 判断在 y≈0 时失效）
+            if page_num == end_page and chapter.content_end_y > 0 and block_y >= chapter.content_end_y - 5:
+                continue
+            texts.append(block.text)
     return "\n".join(texts)
 
 
 def _extract_chapter_tables(parsed: ParsedDocument, chapter: ChapterNode) -> List[Dict[str, Any]]:
     tables = []
-    for page_num in range(chapter.page_start, min(chapter.page_end + 1, parsed.total_pages)):
+    end_page = min(chapter.content_page_end, parsed.total_pages - 1)
+    for page_num in range(chapter.page_start, end_page + 1):
         for tbl in parsed.get_tables_by_page(page_num):
+            table_y = (tbl.bbox[1] + tbl.bbox[3]) / 2
+            if page_num == chapter.page_start and chapter.start_y and table_y < chapter.start_y - 5:
+                continue
+            if page_num == end_page and chapter.content_end_y > 0 and table_y >= chapter.content_end_y - 5:
+                continue
             tables.append({
                 "page": tbl.page,
                 "rows": tbl.rows,
@@ -518,6 +656,22 @@ def _extract_chapter_tables(parsed: ParsedDocument, chapter: ChapterNode) -> Lis
                 "markdown": tbl.to_markdown(),
             })
     return tables
+
+
+def _is_cache_valid(doc: StructuredPdfDocument, cache_dir: Path, expected_hash: str) -> bool:
+    if doc.version != PDF_CACHE_VERSION or doc.pdf_hash != expected_hash:
+        return False
+    chapters = doc.get_flat_chapters()
+    if len(chapters) != doc.total_chapters:
+        return False
+    root = cache_dir.resolve()
+    for chapter in chapters:
+        if not chapter.content_file:
+            return False
+        content_path = (cache_dir / chapter.content_file).resolve()
+        if root not in content_path.parents or not content_path.is_file():
+            return False
+    return True
 
 
 def _detect_register_content(text: str, tables: List[Dict[str, Any]]) -> bool:

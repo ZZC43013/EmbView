@@ -23,7 +23,9 @@ from __future__ import annotations
 import json
 import time
 from pathlib import Path
-from typing import List, Dict, Any, Optional, Tuple
+from typing import List, Dict, Any, Optional
+
+from chip_naming import sanitize_chip_name as _sanitize_chip_name
 
 # 日志（懒导入）
 _log = None
@@ -331,16 +333,3 @@ class ChipFileManager:
                 _get_log().error("清除向量库失败 %s: %s", chip_name, e, exc_info=True)
                 return False
         return True
-
-
-def _sanitize_chip_name(name: str) -> str:
-    """清理芯片名为安全的目录名（纯字符串操作，无正则）"""
-    if not name:
-        return "unknown"
-    safe = []
-    for ch in name:
-        if ch.isalnum() or ch in '_.-':
-            safe.append(ch)
-        else:
-            safe.append('_')
-    return ''.join(safe).strip('_') or "unknown"

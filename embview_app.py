@@ -84,8 +84,11 @@ def _wait_for_server(host, port, timeout=10):
 def main():
     _ensure_env_file()
 
-    port = _find_free_port(preferred=int(os.environ.get('EMBVIEW_PORT', '8000')))
-    host = os.environ.get('EMBVIEW_HOST', '0.0.0.0')
+    # 先加载统一配置，使 .env 中的 SERVER_* 在桌面入口同样生效。
+    from backend.config import settings as app_settings
+    port = _find_free_port(preferred=int(os.environ.get('EMBVIEW_PORT', app_settings.server.port)))
+    # 桌面模式默认仅监听回环地址，避免把配置与芯片资料暴露到局域网。
+    host = os.environ.get('EMBVIEW_HOST', app_settings.server.host)
 
     print("=" * 60)
     print("  EmbView · 嵌入式芯片寄存器可视化工具")

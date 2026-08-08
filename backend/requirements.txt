@@ -4,6 +4,9 @@ fastapi>=0.100.0
 uvicorn>=0.23.0
 httpx>=0.24.0
 python-multipart>=0.0.6
+openai>=2.0.0
+langchain-core>=1.0.0
+langchain-openai>=1.0.0
 
 # RAG Knowledge Base (V5: ChromaDB 持久化向量检索)
 chromadb>=1.0.0

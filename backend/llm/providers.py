@@ -8,7 +8,7 @@ API 服务提供商定义（V6 多 API 支持）
 """
 from __future__ import annotations
 from dataclasses import dataclass
-from typing import Optional, List
+from typing import Optional
 
 
 @dataclass
@@ -141,6 +141,7 @@ def list_providers() -> list:
             "default_model": p.default_model,
             "models": p.models,
             "requires_key": p.requires_key,
+            "base_url": p.base_url,
             "notes": p.notes,
         }
         for p in LLM_PROVIDERS.values()
@@ -234,11 +235,12 @@ EMBEDDING_PROVIDERS: dict = {
         base_url="https://api.siliconflow.cn/v1",
         default_model="BAAI/bge-m3",
         models=[
-            {"id": "BAAI/bge-m3", "name": "bge-m3（多语言，推荐）"},
-            {"id": "BAAI/bge-large-zh-v1.5", "name": "bge-large-zh-v1.5"},
+            {"id": "BAAI/bge-m3", "name": "bge-m3（多语言，1024维，推荐）"},
+            {"id": "BAAI/bge-large-zh-v1.5", "name": "bge-large-zh-v1.5（中文，1024维）"},
+            {"id": "BAAI/bge-large-en-v1.5", "name": "bge-large-en-v1.5（英文，1024维）"},
             {"id": "Pro/BAAI/bge-m3", "name": "bge-m3 Pro（付费加速）"},
         ],
-        notes="国内直连，免费额度，支持 bge 系列",
+        notes="国内直连，免费额度，支持 bge 系列。推荐 bge-m3 用于中英文跨语言检索",
     ),
     "qwen": EmbeddingProvider(
         id="qwen",

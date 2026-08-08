@@ -1,0 +1,1341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EmbView · 嵌入式芯片寄存器可视化与智能问答系统</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* ============ Reset & Base ============ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%; height: 100%; overflow: hidden;
+  background: #090a0c;
+  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+}
+
+/* ============ Design Tokens (Huly, dark) ============ */
+:root {
+  --obsidian: #303236;
+  --void: #090a0c;
+  --charcoal: #111114;
+  --charcoal-2: #1a1a1e;
+  --edge: #4a4b50;
+  --iron: #6b6c6d;
+  --smoke: #95979e;
+  --ash: #a9a9aa;
+  --frost: #d1d1d1;
+  --linen: #e5e5e7;
+  --snow: #ffffff;
+  --iris: #5683da;
+  --iris-soft: rgba(86,131,218,0.14);
+  --iris-line: rgba(86,131,218,0.45);
+  --ember: #ff8964;
+  --ember-soft: rgba(255,137,100,0.14);
+  --ember-line: rgba(255,137,100,0.45);
+  --green: #6ee7a8;
+  --green-soft: rgba(110,231,168,0.12);
+  --red: #f08a8a;
+  --r-md: 4px; --r-xl: 12px; --r-3xl: 30px; --r-full: 9999px;
+}
+
+/* ============ Canvas (1280x720, fixed center, single translate) ============ */
+#canvas {
+  position: fixed; top: 50%; left: 50%;
+  width: 1280px; height: 720px;
+  transform: translate(-50%, -50%) scale(1);
+  transform-origin: center center;
+  background:
+    radial-gradient(circle at 1px 1px, rgba(255,255,255,0.022) 1px, transparent 0) 0 0/22px 22px,
+    radial-gradient(900px 500px at 85% -10%, rgba(86,131,218,0.06) 0%, transparent 60%),
+    radial-gradient(700px 500px at 10% 110%, rgba(255,137,100,0.05) 0%, transparent 60%),
+    var(--obsidian);
+  color: #ffffff;
+  box-shadow: 0 40px 100px rgba(0,0,0,0.65), 0 12px 36px rgba(0,0,0,0.45), 0 0 0 1px rgba(86,131,218,0.10);
+  overflow: hidden;
+}
+
+/* progress bar (top) */
+.progress-bar {
+  position: absolute; top: 0; left: 0; height: 2px; z-index: 65;
+  background: linear-gradient(90deg, var(--iris), var(--ember));
+  box-shadow: 0 0 12px rgba(86,131,218,0.6);
+  transition: width .5s cubic-bezier(.2,.7,.2,1);
+  width: 7.14%;
+}
+
+/* ============ Chrome (inside canvas, absolute) ============ */
+.chrome-top, .chrome-bottom {
+  position: absolute; left: 0; right: 0; z-index: 60;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 56px; height: 44px;
+  font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--ash); pointer-events: none;
+}
+.chrome-top { top: 0; }
+.chrome-bottom { bottom: 0; }
+.chrome-top .brand { color: var(--snow); font-weight: 600; letter-spacing: 0.08em; }
+.chrome-top .brand .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ember); margin-right: 9px; vertical-align: 1px; }
+.chrome-bottom .num { color: var(--snow); font-weight: 500; }
+.chrome-bottom .num em { color: var(--iris); font-style: normal; font-weight: 600; }
+
+#canvas:has(.s-close.active) .chrome-top,
+#canvas:has(.s-close.active) .chrome-bottom { opacity: 0; visibility: hidden; }
+
+/* ============ Nav dots ============ */
+.nav-dots {
+  position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 7px; z-index: 70;
+}
+.nav-dots button {
+  width: 7px; height: 7px; border-radius: 50%; border: none; cursor: pointer;
+  background: rgba(255,255,255,0.22); transition: all .3s ease; padding: 0;
+}
+.nav-dots button:hover { background: rgba(255,255,255,0.5); }
+.nav-dots button.active { background: var(--iris); width: 20px; border-radius: 4px; box-shadow: 0 0 10px rgba(86,131,218,0.7); }
+
+/* ============ Slides ============ */
+.slide {
+  position: absolute; inset: 0;
+  opacity: 0; visibility: hidden;
+  transition: opacity .5s cubic-bezier(.2,.7,.2,1), visibility .5s, filter .5s;
+  filter: blur(4px);
+  padding: 60px 64px;
+  display: grid;
+}
+.slide.active { opacity: 1; visibility: visible; filter: blur(0); }
+
+.slide.active .stagger > * { animation: rise .6s cubic-bezier(.2,.7,.2,1) backwards; }
+.slide.active .stagger > *:nth-child(1) { animation-delay: .08s; }
+.slide.active .stagger > *:nth-child(2) { animation-delay: .16s; }
+.slide.active .stagger > *:nth-child(3) { animation-delay: .24s; }
+.slide.active .stagger > *:nth-child(4) { animation-delay: .32s; }
+.slide.active .stagger > *:nth-child(5) { animation-delay: .40s; }
+.slide.active .stagger > *:nth-child(6) { animation-delay: .48s; }
+.slide.active .stagger > *:nth-child(7) { animation-delay: .56s; }
+.slide.active .stagger > *:nth-child(8) { animation-delay: .64s; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+
+/* ============ Typography ============ */
+.kicker {
+  display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: 0.14em;
+  text-transform: uppercase; color: var(--iris);
+  padding: 5px 12px; border: 1px solid var(--iris-line); border-radius: var(--r-full);
+  background: var(--iris-soft);
+  box-shadow: 0 0 24px rgba(86,131,218,0.12), inset 0 0 12px rgba(86,131,218,0.05);
+}
+.h-display { font-size: 88px; line-height: 0.96; font-weight: 200; letter-spacing: -0.03em; color: #ffffff; }
+.h-1 { font-size: 40px; line-height: 1.1; font-weight: 300; letter-spacing: -0.02em; color: #ffffff; }
+.h-2 { font-size: 26px; line-height: 1.2; font-weight: 500; letter-spacing: -0.01em; color: #ffffff; }
+.lead { font-size: 14px; line-height: 1.6; color: var(--ash); max-width: 60ch; }
+.body { font-size: 13px; line-height: 1.6; color: var(--ash); }
+.mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+
+/* shared section header */
+.s-head { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 28px; margin-bottom: 18px; position: relative; padding-left: 16px; }
+.s-head::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: linear-gradient(180deg, var(--iris), var(--ember)); box-shadow: 0 0 12px rgba(86,131,218,0.4); }
+.s-head .h-1 { margin-top: 12px; }
+.s-head .lead { font-size: 13.5px; align-self: end; max-width: 44ch; }
+
+/* ============ SVG diagram shared styles ============ */
+.diagram { width: 100%; height: 100%; display: block; }
+.node-rect { fill: var(--charcoal); stroke: var(--edge); stroke-width: 1; }
+.node-rect-iris { fill: rgba(86,131,218,0.10); stroke: var(--iris-line); stroke-width: 1.2; filter: drop-shadow(0 0 6px rgba(86,131,218,0.18)); }
+.node-rect-ember { fill: rgba(255,137,100,0.10); stroke: var(--ember-line); stroke-width: 1.2; filter: drop-shadow(0 0 6px rgba(255,137,100,0.18)); }
+.node-rect-green { fill: var(--green-soft); stroke: rgba(110,231,168,0.45); stroke-width: 1.2; filter: drop-shadow(0 0 6px rgba(110,231,168,0.16)); }
+.node-text { fill: var(--snow); font-family: 'Inter', sans-serif; font-size: 12px; font-weight: 600; }
+.node-sub { fill: var(--ash); font-family: 'Inter', sans-serif; font-size: 9.5px; }
+.node-tag { fill: var(--iris); font-family: 'JetBrains Mono', monospace; font-size: 9px; letter-spacing: 0.04em; }
+.node-tag-ember { fill: var(--ember); }
+.flow-line { stroke: var(--edge); stroke-width: 1.4; fill: none; }
+.flow-line-iris { stroke: var(--iris); stroke-width: 1.4; fill: none; filter: drop-shadow(0 0 3px rgba(86,131,218,0.35)); }
+.flow-line-ember { stroke: var(--ember); stroke-width: 1.4; fill: none; filter: drop-shadow(0 0 3px rgba(255,137,100,0.35)); }
+.flow-dash { stroke-dasharray: 4 3; }
+.axis-label { fill: var(--smoke); font-family: 'JetBrains Mono', monospace; font-size: 9px; }
+
+/* ============ Slide 01 · Cover ============ */
+.s-cover {
+  grid-template-rows: 1fr auto;
+  padding: 64px 72px 40px;
+  background: radial-gradient(120% 80% at 78% 8%, rgba(86,131,218,0.10) 0%, transparent 55%), var(--obsidian);
+  overflow: hidden;
+}
+.aurora { position: absolute; top: -8%; right: 14%; width: 150px; height: 120%; background: linear-gradient(180deg, rgba(86,131,218,0.55) 0%, rgba(255,137,100,0.55) 55%, rgba(255,255,255,0.35) 100%); filter: blur(46px); opacity: 0.85; z-index: 1; border-radius: 50%; animation: breathe 9s ease-in-out infinite; }
+.aurora-glow { position: absolute; bottom: 4%; right: 6%; width: 360px; height: 360px; border-radius: 50%; background: radial-gradient(circle, rgba(255,137,100,0.30) 0%, rgba(255,218,159,0.10) 40%, transparent 70%); filter: blur(20px); z-index: 1; animation: breathe 11s ease-in-out infinite reverse; }
+@keyframes breathe { 0%, 100% { opacity: 0.7; transform: scaleY(1) scaleX(1); } 50% { opacity: 1; transform: scaleY(1.06) scaleX(1.04); } }
+.cover-main { position: relative; z-index: 2; align-self: center; }
+.cover-main .kicker { margin-bottom: 30px; }
+.cover-title { font-size: 104px; line-height: 0.96; font-weight: 200; letter-spacing: -0.035em; color: #ffffff; }
+.cover-title em { font-style: normal; background: linear-gradient(120deg, #ff8964 0%, #ffd4a3 50%, #ff8964 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.cover-sub { margin-top: 26px; font-size: 19px; line-height: 1.5; color: var(--frost); max-width: 52ch; font-weight: 300; }
+.cover-meta { position: relative; z-index: 2; display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; padding-top: 26px; border-top: 1px solid var(--edge); }
+.cover-meta .m-lbl { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--smoke); }
+.cover-meta .m-val { font-size: 16px; font-weight: 500; color: var(--snow); margin-top: 8px; }
+.cover-meta .m-val em { color: var(--ember); font-style: normal; }
+
+/* ============ Slide 02 · Comparison ============ */
+.s-compare { grid-template-rows: auto 1fr; align-content: center; gap: 22px; }
+.cmp-table { display: flex; flex-direction: column; border: 1px solid var(--edge); border-radius: var(--r-xl); overflow: hidden; }
+.cmp-row { display: grid; grid-template-columns: 180px 1fr 1fr; align-items: center; padding: 11px 22px; border-bottom: 1px solid var(--edge); font-size: 13px; }
+.cmp-row:last-child { border-bottom: none; }
+.cmp-header { background: var(--charcoal); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ash); padding: 13px 22px; }
+.cmp-dim { font-weight: 500; color: var(--smoke); font-size: 12.5px; }
+.cmp-row .cmp-old { color: var(--ash); }
+.cmp-row .cmp-new { color: var(--snow); font-weight: 500; }
+.cmp-col-hl { color: var(--ember) !important; }
+.cmp-new-hl { background: var(--ember-soft); color: var(--snow); font-weight: 600; }
+
+/* ============ Slide 03 · Team Cards ============ */
+.s-team { grid-template-columns: 38% 1fr; gap: 56px; align-items: center; }
+.team-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; max-height: 540px; overflow: hidden; align-content: center; }
+.team-card { padding: 20px 20px 18px; background: var(--charcoal); border: 1px solid var(--edge); border-radius: var(--r-xl); display: flex; flex-direction: column; gap: 9px; min-height: 158px; position: relative; overflow: hidden; transition: transform .3s ease, border-color .3s ease, box-shadow .3s ease; }
+.team-card:hover { transform: translateY(-4px); border-color: var(--iris-line); box-shadow: 0 12px 32px rgba(0,0,0,0.4), 0 0 24px rgba(86,131,218,0.15); }
+.team-card::after { content: ''; position: absolute; top: -40px; right: -40px; width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(circle, rgba(86,131,218,0.18) 0%, transparent 70%); }
+.team-card:nth-child(2)::after, .team-card:nth-child(3)::after { background: radial-gradient(circle, rgba(255,137,100,0.16) 0%, transparent 70%); }
+.team-card .idx { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; color: var(--ember); position: relative; z-index: 1; }
+.team-card .t-title { font-size: 17px; font-weight: 600; color: var(--snow); position: relative; z-index: 1; }
+.team-card .t-en { font-size: 10px; color: var(--smoke); letter-spacing: 0.04em; position: relative; z-index: 1; }
+.team-card .t-desc { font-size: 12px; line-height: 1.55; color: var(--ash); margin-top: auto; position: relative; z-index: 1; }
+.team-card .t-desc b { color: var(--frost); font-weight: 500; }
+
+/* ============ Slide 04 · End-to-end dataflow (SVG) ============ */
+.s-dataflow { grid-template-rows: auto 1fr; align-content: center; gap: 14px; }
+.df-wrap { border: 1px solid var(--edge); border-radius: var(--r-xl); background: var(--charcoal); padding: 14px 18px; min-height: 0; overflow: hidden; }
+.df-wrap svg { width: 100%; height: 100%; min-height: 420px; }
+.df-legend { display: flex; gap: 22px; align-items: center; font-size: 11px; color: var(--ash); margin-top: 6px; padding: 0 4px; }
+.df-legend .lg { display: inline-flex; align-items: center; gap: 7px; }
+.df-legend .lg i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.df-legend .lg.iris i { background: var(--iris-soft); border: 1px solid var(--iris-line); }
+.df-legend .lg.ember i { background: var(--ember-soft); border: 1px solid var(--ember-line); }
+.df-legend .lg.green i { background: var(--green-soft); border: 1px solid rgba(110,231,168,0.45); }
+.df-legend .lg.line i { background: transparent; border: none; border-top: 2px solid var(--iris); border-radius: 0; height: 2px; width: 18px; }
+
+/* ============ Slide 05 · Five-layer architecture ============ */
+.s-arch { grid-template-rows: auto 1fr; gap: 20px; align-content: center; }
+.arch-stack { display: flex; flex-direction: column; gap: 8px; }
+.arch-layer { display: grid; grid-template-columns: 140px 1fr; gap: 16px; align-items: center; padding: 11px 18px; background: var(--charcoal); border: 1px solid var(--edge); border-radius: var(--r-xl); position: relative; }
+.arch-layer .a-lbl { font-size: 10.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--iris); }
+.arch-layer .a-name { font-size: 13.5px; font-weight: 600; color: var(--snow); }
+.arch-layer .a-modules { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 4px; }
+.arch-pill { font-size: 10px; padding: 3px 10px; border-radius: var(--r-full); background: rgba(255,255,255,0.05); border: 1px solid var(--edge); color: var(--ash); white-space: nowrap; }
+.arch-pill.hl { background: var(--ember-soft); color: var(--ember); border-color: transparent; }
+.arch-note { margin-top: 2px; padding: 11px 16px; border: 1px dashed var(--edge); border-radius: var(--r-xl); font-size: 11.5px; color: var(--ash); display: flex; align-items: center; gap: 10px; }
+.arch-note .a-key { color: var(--ember); font-weight: 600; }
+
+/* ============ Slide 06 · SvdJsonDocument ER (SVG) ============ */
+.s-er { grid-template-rows: auto 1fr; align-content: center; gap: 14px; }
+.er-wrap { display: grid; grid-template-columns: 1.5fr 1fr; gap: 20px; min-height: 0; }
+.er-diagram { border: 1px solid var(--edge); border-radius: var(--r-xl); background: var(--charcoal); padding: 12px; min-height: 0; overflow: hidden; }
+.er-diagram svg { width: 100%; height: 100%; min-height: 410px; }
+.er-side { display: flex; flex-direction: column; gap: 12px; }
+.er-card { padding: 14px 16px; background: var(--charcoal); border: 1px solid var(--edge); border-radius: var(--r-xl); }
+.er-card.iris { border-color: var(--iris-line); }
+.er-card.ember { border-color: var(--ember-line); }
+.er-card .e-tag { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 600; }
+.er-card.iris .e-tag { color: var(--iris); }
+.er-card.ember .e-tag { color: var(--ember); }
+.er-card .e-title { font-size: 14px; font-weight: 600; color: var(--snow); margin-top: 5px; }
+.er-card .e-desc { font-size: 11.5px; line-height: 1.5; color: var(--ash); margin-top: 6px; }
+.er-card .e-fields { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 5px; }
+.er-card .e-field { font-family: 'JetBrains Mono', monospace; font-size: 9.5px; padding: 2px 7px; border-radius: 4px; background: rgba(255,255,255,0.05); color: var(--frost); }
+
+/* ============ Slide 07 · Dual engine ============ */
+.s-dual { grid-template-rows: auto 1fr; gap: 18px; align-content: center; }
+.dual-body { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: stretch; }
+.dual-col { padding: 18px 20px; background: var(--charcoal); border: 1px solid var(--edge); border-radius: var(--r-xl); display: flex; flex-direction: column; gap: 10px; position: relative; overflow: hidden; transition: transform .3s ease, box-shadow .3s ease; }
+.dual-col:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(0,0,0,0.4), 0 0 20px rgba(86,131,218,0.10); }
+.dual-col.hl-iris { border-color: var(--iris-line); }
+.dual-col.hl-ember { border-color: var(--ember-line); }
+.dual-col .d-tag { display: inline-flex; align-items: center; gap: 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.dual-col.hl-iris .d-tag { color: var(--iris); }
+.dual-col.hl-ember .d-tag { color: var(--ember); }
+.dual-col .d-tag .d-dot { width: 8px; height: 8px; border-radius: 50%; }
+.dual-col.hl-iris .d-dot { background: var(--iris); }
+.dual-col.hl-ember .d-dot { background: var(--ember); }
+.dual-col .d-title { font-size: 19px; font-weight: 600; color: var(--snow); }
+.dual-col .d-speed { font-size: 26px; font-weight: 200; color: var(--frost); letter-spacing: -0.02em; }
+.dual-col .d-speed em { font-style: normal; font-size: 13px; color: var(--smoke); font-weight: 400; }
+.dual-col .d-list { list-style: none; display: flex; flex-direction: column; gap: 6px; margin-top: 2px; }
+.dual-col .d-list li { font-size: 12px; line-height: 1.5; color: var(--ash); padding-left: 15px; position: relative; }
+.dual-col .d-list li::before { content: ''; position: absolute; left: 0; top: 7px; width: 5px; height: 5px; border-radius: 50%; }
+.dual-col.hl-iris .d-list li::before { background: var(--iris); }
+.dual-col.hl-ember .d-list li::before { background: var(--ember); }
+.dual-foot { margin-top: 2px; padding: 11px 18px; border-radius: var(--r-xl); background: linear-gradient(90deg, var(--iris-soft), var(--ember-soft)); border: 1px solid var(--edge); font-size: 12px; color: var(--frost); display: flex; align-items: center; gap: 12px; }
+.dual-foot b { color: var(--snow); font-weight: 600; }
+
+/* ============ Slide 08 · Multi-Agent orchestration (SVG) ============ */
+.s-agent { grid-template-rows: auto 1fr; align-content: center; gap: 14px; }
+.agent-wrap { border: 1px solid var(--edge); border-radius: var(--r-xl); background: var(--charcoal); padding: 12px 16px; min-height: 0; overflow: hidden; }
+.agent-wrap svg { width: 100%; height: 100%; min-height: 440px; }
+
+/* ============ Slide 09 · Three-layer PDF (SVG flow) ============ */
+.s-pdf { grid-template-rows: auto 1fr; align-content: center; gap: 14px; }
+.pdf-wrap { display: grid; grid-template-columns: 1.5fr 1fr; gap: 20px; min-height: 0; }
+.pdf-flow { border: 1px solid var(--edge); border-radius: var(--r-xl); background: var(--charcoal); padding: 12px; min-height: 0; overflow: hidden; }
+.pdf-flow svg { width: 100%; height: 100%; min-height: 410px; }
+.pdf-side { display: flex; flex-direction: column; gap: 10px; }
+.pdf-stat { padding: 12px 14px; border: 1px solid var(--edge); border-radius: var(--r-xl); background: var(--charcoal); }
+.pdf-stat .ps-tag { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ember); font-weight: 600; }
+.pdf-stat .ps-val { font-size: 24px; font-weight: 200; color: var(--snow); margin-top: 4px; letter-spacing: -0.02em; }
+.pdf-stat .ps-val em { font-style: normal; color: var(--ember); }
+.pdf-stat .ps-desc { font-size: 11px; color: var(--ash); margin-top: 4px; line-height: 1.4; }
+.ba-chips { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+.ba-chip { font-size: 10px; padding: 4px 9px; border-radius: var(--r-full); font-family: 'JetBrains Mono', monospace; }
+.ba-before { background: rgba(240,138,138,0.10); color: var(--red); border: 1px solid rgba(240,138,138,0.25); }
+.ba-after { background: var(--green-soft); color: var(--green); border: 1px solid rgba(110,231,168,0.25); }
+
+/* ============ Slide 10 · 4-expert merge (SVG) ============ */
+.s-merge { grid-template-rows: auto 1fr; align-content: center; gap: 14px; }
+.merge-wrap { border: 1px solid var(--edge); border-radius: var(--r-xl); background: var(--charcoal); padding: 12px 16px; min-height: 0; overflow: hidden; }
+.merge-wrap svg { width: 100%; height: 100%; min-height: 450px; }
+
+/* ============ Slide 11 · Verify loop (SVG) ============ */
+.s-verify { grid-template-rows: auto 1fr; align-content: center; gap: 14px; }
+.verify-wrap { display: grid; grid-template-columns: 1.5fr 1fr; gap: 20px; min-height: 0; }
+.verify-flow { border: 1px solid var(--edge); border-radius: var(--r-xl); background: var(--charcoal); padding: 12px; min-height: 0; overflow: hidden; }
+.verify-flow svg { width: 100%; height: 100%; min-height: 410px; }
+.verify-side { display: flex; flex-direction: column; gap: 10px; }
+.verify-level { padding: 12px 14px; border: 1px solid var(--edge); border-radius: var(--r-xl); background: var(--charcoal); display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; }
+.verify-level .vl-badge { font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: var(--r-full); letter-spacing: 0.04em; font-family: 'JetBrains Mono', monospace; }
+.vl-high { background: var(--green-soft); color: var(--green); }
+.vl-med { background: var(--ember-soft); color: var(--ember); }
+.vl-low { background: rgba(240,138,138,0.12); color: var(--red); }
+.verify-level .vl-title { font-size: 13px; font-weight: 600; color: var(--snow); }
+.verify-level .vl-desc { font-size: 10.5px; color: var(--ash); margin-top: 2px; line-height: 1.4; }
+
+/* ============ Slide 12 · Reliability ============ */
+.s-dense-list { grid-template-rows: auto 1fr; align-content: center; gap: 18px; }
+.dl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; }
+.dl-section-h { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ember); grid-column: 1 / -1; margin-bottom: 4px; }
+.dl-section-h.iris { color: var(--iris); grid-column: auto; }
+.dl-item { display: grid; grid-template-columns: 28px 1fr; gap: 11px; padding: 10px 0; border-bottom: 1px solid var(--edge); align-items: start; }
+.dl-idx { font-size: 11px; font-weight: 600; color: var(--iris); padding-top: 3px; font-family: 'JetBrains Mono', monospace; }
+.dl-title { font-size: 13px; font-weight: 600; color: var(--snow); }
+.dl-desc { font-size: 11px; line-height: 1.5; color: var(--ash); margin-top: 2px; }
+.dl-col-r .dl-idx { color: var(--ember); }
+
+/* ============ Slide 13 · Iteration dashboard ============ */
+.s-dashboard { grid-template-rows: auto auto 1fr; gap: 14px; align-content: center; }
+.dash-metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px; }
+.dash-metric { padding: 13px 16px; border: 1px solid var(--edge); border-radius: var(--r-xl); background: var(--charcoal); transition: transform .3s ease, border-color .3s ease, box-shadow .3s ease; position: relative; overflow: hidden; }
+.dash-metric::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--iris), transparent); opacity: 0.5; }
+.dash-metric:hover { transform: translateY(-3px); border-color: var(--ember-line); box-shadow: 0 8px 24px rgba(0,0,0,0.35), 0 0 20px rgba(255,137,100,0.12); }
+.dash-metric .dm-value { font-size: 28px; font-weight: 200; letter-spacing: -0.02em; color: var(--snow); }
+.dash-metric .dm-value em { font-style: normal; color: var(--ember); }
+.dash-metric .dm-label { font-size: 11px; color: var(--smoke); margin-top: 3px; letter-spacing: 0.04em; }
+.dash-body { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; min-height: 0; }
+.dash-chart { border: 1px solid var(--edge); border-radius: var(--r-xl); padding: 14px 16px; background: var(--charcoal); display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.dash-chart .dc-cap { display: flex; justify-content: space-between; align-items: baseline; }
+.dash-chart .dc-title { font-size: 11px; color: var(--iris); letter-spacing: 0.06em; text-transform: uppercase; font-weight: 600; }
+.dash-chart .dc-sub { font-size: 11.5px; color: var(--ash); }
+.dash-chart .dc-svg { flex: 1; min-height: 0; }
+.dash-chart svg { width: 100%; height: 100%; display: block; }
+.dash-highlights { display: flex; flex-direction: column; gap: 0; }
+.dash-item { display: grid; grid-template-columns: 8px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--edge); align-items: start; }
+.dash-item:last-child { border-bottom: none; }
+.dash-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--iris); margin-top: 5px; }
+.dash-item:nth-child(even) .dash-dot { background: var(--ember); }
+.dash-h { font-size: 12px; font-weight: 600; color: var(--snow); }
+.dash-d { font-size: 11px; color: var(--ash); margin-top: 2px; line-height: 1.45; }
+
+/* ============ Slide 14 · Closing ============ */
+.s-close { grid-template-columns: 1fr 1fr; padding: 0; }
+.close-left { position: relative; padding: 40px 46px 36px 72px; background: var(--void); display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+.close-left::before { content: ''; position: absolute; top: 0; right: -10%; width: 130px; height: 100%; background: linear-gradient(180deg, rgba(86,131,218,0.5), rgba(255,137,100,0.5)); filter: blur(40px); opacity: 0.6; }
+.close-chrome { position: relative; z-index: 2; display: flex; justify-content: space-between; font-size: 11px; color: var(--ash); letter-spacing: 0.06em; text-transform: uppercase; }
+.close-chrome span:first-child { color: var(--snow); font-weight: 600; }
+.manifesto { position: relative; z-index: 2; }
+.manifesto .m-tag { font-size: 11px; color: var(--ember); letter-spacing: 0.12em; text-transform: uppercase; font-weight: 600; }
+.manifesto h2 { font-size: 54px; font-weight: 200; line-height: 1.02; letter-spacing: -0.025em; color: var(--snow); margin-top: 16px; }
+.manifesto h2 em { font-style: normal; background: linear-gradient(120deg, #ff8964 0%, #ffd4a3 50%, #ff8964 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+.manifesto .sub { font-size: 14px; color: var(--ash); margin-top: 14px; max-width: 38ch; line-height: 1.55; }
+.close-sig { position: relative; z-index: 2; display: flex; justify-content: space-between; font-size: 11px; color: var(--smoke); letter-spacing: 0.06em; }
+.close-right { padding: 40px 72px 36px 46px; background: var(--obsidian); display: flex; flex-direction: column; justify-content: space-between; }
+.close-right .close-chrome span:first-child { color: var(--snow); }
+.takeaways { display: flex; flex-direction: column; }
+.take-item { display: grid; grid-template-columns: auto 1fr; gap: 20px; padding: 16px 0; border-bottom: 1px solid var(--edge); align-items: start; }
+.take-item:last-child { border-bottom: none; }
+.take-item .num { font-size: 40px; font-weight: 200; color: var(--iris); line-height: 1; }
+.take-item:nth-child(2) .num { color: var(--ember); }
+.take-item h3 { font-size: 16px; font-weight: 600; color: var(--snow); margin-bottom: 5px; }
+.take-item p { font-size: 12px; line-height: 1.55; color: var(--ash); }
+.close-foot { font-size: 12px; color: var(--frost); letter-spacing: 0.04em; }
+.close-foot em { color: var(--ember); font-style: normal; font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="canvas">
+
+  <!-- Chrome -->
+  <div class="chrome-top">
+    <span class="brand"><span class="dot"></span>EmbView · 技术详解</span>
+    <span>2026 · V6.4</span>
+  </div>
+  <div class="chrome-bottom">
+    <span>嵌入式芯片寄存器可视化与智能问答系统</span>
+    <span class="num"><em id="cur">01</em> / 14</span>
+  </div>
+  <div class="progress-bar" id="progressBar"></div>
+
+  <div class="nav-dots" id="navDots"></div>
+
+  <!-- ============ Slide 01 · Cover ============ -->
+  <section class="slide s-cover active">
+    <div class="aurora"></div>
+    <div class="aurora-glow"></div>
+    <div class="cover-main stagger">
+      <span class="kicker">EmbView · 嵌入式开发者的芯片手册助手</span>
+      <h1 class="cover-title">把上千页手册<br>变成<em>一次对话</em></h1>
+      <p class="cover-sub">输入芯片参考手册 PDF 或 CMSIS-SVD 文件，自动提取外设寄存器、构建向量知识库与实体图谱，用自然语言秒级查到寄存器配置。</p>
+    </div>
+    <div class="cover-meta stagger">
+      <div><div class="m-lbl">Product</div><div class="m-val">EmbView</div></div>
+      <div><div class="m-lbl">Version</div><div class="m-val"><em>V6.4</em></div></div>
+      <div><div class="m-lbl">Domain</div><div class="m-val">嵌入式开发</div></div>
+      <div><div class="m-lbl">Built</div><div class="m-val">2026.07 — 至今</div></div>
+    </div>
+  </section>
+
+  <!-- ============ Slide 02 · 痛点对比 ============ -->
+  <section class="slide s-compare">
+    <div class="s-head stagger">
+      <div>
+        <span class="kicker">01 / 痛点与方案</span>
+        <h1 class="h-1">翻手册的痛，EmbView 逐一破解</h1>
+      </div>
+      <p class="lead">数据手册动辄上千页，密密麻麻的表格、跨章节的依赖、中英术语混用——传统查手册方式效率低、易出错。</p>
+    </div>
+    <div class="cmp-table stagger">
+      <div class="cmp-row cmp-header">
+        <span class="cmp-dim">维度</span>
+        <span>传统开发方式</span>
+        <span class="cmp-col-hl">EmbView 解决方案</span>
+      </div>
+      <div class="cmp-row"><span class="cmp-dim">查找寄存器</span><span class="cmp-old">上千页 PDF 翻页，分钟级定位</span><span class="cmp-new cmp-new-hl">结构化提取 + 全文检索，毫秒级定位</span></div>
+      <div class="cmp-row"><span class="cmp-dim">位域 / 地址</span><span class="cmp-old">密集表格看错行、抄错地址偏移</span><span class="cmp-new cmp-new-hl">32 位位域色块图，点击查看位定义</span></div>
+      <div class="cmp-row"><span class="cmp-dim">跨章节关联</span><span class="cmp-old">时钟 / 引脚 / DMA 手动来回翻</span><span class="cmp-new cmp-new-hl">GraphRAG 实体图谱自动关联依赖</span></div>
+      <div class="cmp-row"><span class="cmp-dim">中英术语</span><span class="cmp-old">"串口/波特率"需多次换关键词</span><span class="cmp-new cmp-new-hl">术语对齐 + bge-m3 跨语言语义检索</span></div>
+      <div class="cmp-row"><span class="cmp-dim">厂商格式</span><span class="cmp-old">手写正则难覆盖各家手册</span><span class="cmp-new cmp-new-hl">LLM + 正则双引擎，兼顾速度与通用性</span></div>
+      <div class="cmp-row"><span class="cmp-dim">配置验证</span><span class="cmp-old">凭经验配置，易出错难复核</span><span class="cmp-new cmp-new-hl">答案验证闭环，输出置信度评分</span></div>
+    </div>
+  </section>
+
+  <!-- ============ Slide 03 · 核心功能 ============ -->
+  <section class="slide s-team">
+    <div class="stagger">
+      <span class="kicker">02 / 核心功能</span>
+      <h1 class="h-1" style="margin-top:18px;">四大模块，<br>一站式芯片手册体验</h1>
+      <p class="lead" style="margin-top:20px;">从数据提取到可视化浏览，再到智能问答与本地管理，覆盖嵌入式开发查手册全流程。</p>
+    </div>
+    <div class="team-cards stagger">
+      <div class="team-card"><span class="idx">— 01</span><div class="t-title">双引擎数据提取</div><div class="t-en">DUAL-ENGINE EXTRACTION</div><div class="t-desc">正则快速模式 <b>8s/1000页</b>；LLM 多 Agent 智能模式 <b>2-5min/芯片</b>。支持 PDF 参考手册、数据手册与 CMSIS-SVD。</div></div>
+      <div class="team-card"><span class="idx">— 02</span><div class="t-title">寄存器可视化浏览</div><div class="t-en">REGISTER VISUALIZATION</div><div class="t-desc">外设分组树导航、<b>32 位位域色块图</b>、实时寄存器值计算、ECharts 地址空间全景视图，点击即查位定义。</div></div>
+      <div class="team-card"><span class="idx">— 03</span><div class="t-title">多 Agent RAG 问答</div><div class="t-en">MULTI-AGENT RAG Q&amp;A</div><div class="t-desc"><b>4 类专家协作检索</b> + 答案交叉验证，自然语言提问即出寄存器配置步骤与 C 代码，标注来源页码。</div></div>
+      <div class="team-card"><span class="idx">— 04</span><div class="t-title">本地芯片数据管理</div><div class="t-en">LOCAL CHIP MANAGEMENT</div><div class="t-desc">按芯片隔离 manifest / 向量库 / 图谱，桌面模式 <b>数据不出本机</b>，保护企业内部芯片资料安全。</div></div>
+    </div>
+  </section>
+
+  <!-- ============ Slide 04 · 端到端数据流总览 (SVG) ============ -->
+  <section class="slide s-dataflow">
+    <div class="s-head stagger">
+      <div>
+        <span class="kicker">03 / 端到端数据流</span>
+        <h1 class="h-1">从 PDF 输入到答案输出的完整管道</h1>
+      </div>
+      <p class="lead">这是 EmbView 的"全景地图"——后续每一页技术详解都是对这条管道某个环节的放大。</p>
+    </div>
+    <div class="df-wrap stagger">
+      <svg class="diagram" viewBox="0 0 1150 430" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <marker id="arrIris" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#5683da"/></marker>
+          <marker id="arrEmber" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#ff8964"/></marker>
+          <marker id="arrEdge" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#6b6c6d"/></marker>
+        </defs>
+
+        <!-- Lane labels (left) -->
+        <text x="6" y="60" class="axis-label" fill="#95979e">输入</text>
+        <text x="6" y="155" class="axis-label" fill="#95979e">提取</text>
+        <text x="6" y="250" class="axis-label" fill="#95979e">知识</text>
+        <text x="6" y="345" class="axis-label" fill="#95979e">问答</text>
+
+        <!-- ===== Row 1: Inputs ===== -->
+        <rect x="50" y="40" width="150" height="42" rx="8" class="node-rect-iris"/>
+        <text x="125" y="60" class="node-text" text-anchor="middle">参考手册 PDF</text>
+        <text x="125" y="74" class="node-sub" text-anchor="middle">RM0008 · 上千页</text>
+
+        <rect x="220" y="40" width="150" height="42" rx="8" class="node-rect-iris"/>
+        <text x="295" y="60" class="node-text" text-anchor="middle">数据手册 PDF</text>
+        <text x="295" y="74" class="node-sub" text-anchor="middle">Datasheet · 引脚/电气</text>
+
+        <rect x="390" y="40" width="150" height="42" rx="8" class="node-rect-iris"/>
+        <text x="465" y="60" class="node-text" text-anchor="middle">CMSIS-SVD</text>
+        <text x="465" y="74" class="node-sub" text-anchor="middle">XML · 厂商提供</text>
+
+        <!-- ===== Row 2: Extraction ===== -->
+        <rect x="50" y="135" width="230" height="42" rx="8" class="node-rect"/>
+        <text x="165" y="155" class="node-text" text-anchor="middle">正则快速提取器</text>
+        <text x="165" y="169" class="node-sub" text-anchor="middle">~8s/1000页 · 零 Token</text>
+
+        <rect x="310" y="135" width="230" height="42" rx="8" class="node-rect-ember"/>
+        <text x="425" y="155" class="node-text" text-anchor="middle">LLM 多 Agent 提取器</text>
+        <text x="425" y="169" class="node-sub" text-anchor="middle">LangChain · 2-5min/芯片</text>
+
+        <rect x="570" y="135" width="170" height="42" rx="8" class="node-rect"/>
+        <text x="655" y="155" class="node-text" text-anchor="middle">PDF 三层解析</text>
+        <text x="655" y="169" class="node-sub" text-anchor="middle">物理 → 结构 → 分块</text>
+
+        <!-- ===== Row 3: Knowledge base ===== -->
+        <rect x="50" y="230" width="180" height="42" rx="8" class="node-rect-green"/>
+        <text x="140" y="250" class="node-text" text-anchor="middle">SvdJsonDocument</text>
+        <text x="140" y="264" class="node-sub" text-anchor="middle">统一领域模型</text>
+
+        <rect x="260" y="230" width="170" height="42" rx="8" class="node-rect"/>
+        <text x="345" y="250" class="node-text" text-anchor="middle">ChromaDB 向量库</text>
+        <text x="345" y="264" class="node-sub" text-anchor="middle">HNSW · 按芯片分库</text>
+
+        <rect x="460" y="230" width="170" height="42" rx="8" class="node-rect"/>
+        <text x="545" y="250" class="node-text" text-anchor="middle">实体关系图谱</text>
+        <text x="545" y="264" class="node-sub" text-anchor="middle">graph.json · 中英对齐</text>
+
+        <rect x="660" y="230" width="170" height="42" rx="8" class="node-rect"/>
+        <text x="745" y="250" class="node-text" text-anchor="middle">manifest.json</text>
+        <text x="745" y="264" class="node-sub" text-anchor="middle">提取元数据 / 校验</text>
+
+        <!-- ===== Row 4: QA pipeline ===== -->
+        <rect x="50" y="325" width="120" height="42" rx="8" class="node-rect-iris"/>
+        <text x="110" y="345" class="node-text" text-anchor="middle">用户提问</text>
+        <text x="110" y="359" class="node-sub" text-anchor="middle">自然语言</text>
+
+        <rect x="200" y="325" width="200" height="42" rx="8" class="node-rect-ember"/>
+        <text x="300" y="345" class="node-text" text-anchor="middle">4 专家混合检索</text>
+        <text x="300" y="359" class="node-sub" text-anchor="middle">语义/关键词/JSON/Graph</text>
+
+        <rect x="430" y="325" width="180" height="42" rx="8" class="node-rect-ember"/>
+        <text x="520" y="345" class="node-text" text-anchor="middle">答案验证闭环</text>
+        <text x="520" y="359" class="node-sub" text-anchor="middle">断言提取 + 交叉验证</text>
+
+        <rect x="640" y="325" width="160" height="42" rx="8" class="node-rect-green"/>
+        <text x="720" y="345" class="node-text" text-anchor="middle">置信度评分</text>
+        <text x="720" y="359" class="node-sub" text-anchor="middle">high / med / low</text>
+
+        <rect x="830" y="325" width="160" height="42" rx="8" class="node-rect-green"/>
+        <text x="910" y="345" class="node-text" text-anchor="middle">SSE 流式答案</text>
+        <text x="910" y="359" class="node-sub" text-anchor="middle">引用页码 + C 代码</text>
+
+        <!-- ===== Flow arrows ===== -->
+        <!-- inputs → extractors -->
+        <path d="M 125,82 L 125,110 L 165,110 L 165,135" class="flow-line-iris" marker-end="url(#arrIris)"/>
+        <path d="M 295,82 L 295,110 L 425,110 L 425,135" class="flow-line-ember" marker-end="url(#arrEmber)"/>
+        <path d="M 465,82 L 465,110 L 165,110" class="flow-line flow-dash" marker-end="url(#arrEdge)"/>
+        <!-- SVD also feeds JSON expert directly (long arrow) -->
+        <path d="M 540,61 L 870,61 L 870,325" class="flow-line flow-dash" marker-end="url(#arrEdge)"/>
+
+        <!-- extractors → PDF parser → SvdJsonDocument -->
+        <path d="M 165,177 L 165,200 L 655,200 L 655,230" class="flow-line" marker-end="url(#arrEdge)"/>
+        <path d="M 425,177 L 425,200 L 655,200" class="flow-line-ember" marker-end="url(#arrEmber)"/>
+        <path d="M 655,177 L 655,230" class="flow-line" marker-end="url(#arrEdge)"/>
+        <path d="M 655,210 L 140,210 L 140,230" class="flow-line-iris" marker-end="url(#arrIris)"/>
+
+        <!-- SvdJsonDocument → vector/graph/manifest -->
+        <path d="M 230,251 L 260,251" class="flow-line" marker-end="url(#arrEdge)"/>
+        <path d="M 430,251 L 460,251" class="flow-line" marker-end="url(#arrEdge)"/>
+        <path d="M 630,251 L 660,251" class="flow-line" marker-end="url(#arrEdge)"/>
+
+        <!-- knowledge → retrieval (converge) -->
+        <path d="M 345,272 L 345,300 L 300,300 L 300,325" class="flow-line" marker-end="url(#arrEdge)"/>
+        <path d="M 545,272 L 545,300 L 300,300" class="flow-line" marker-end="url(#arrEdge)"/>
+        <path d="M 745,272 L 745,300 L 300,300" class="flow-line flow-dash" marker-end="url(#arrEdge)"/>
+
+        <!-- QA pipeline horizontal -->
+        <path d="M 170,346 L 200,346" class="flow-line-iris" marker-end="url(#arrIris)"/>
+        <path d="M 400,346 L 430,346" class="flow-line-ember" marker-end="url(#arrEmber)"/>
+        <path d="M 610,346 L 640,346" class="flow-line-ember" marker-end="url(#arrEmber)"/>
+        <path d="M 800,346 L 830,346" class="flow-line-iris" marker-end="url(#arrIris)"/>
+
+        <!-- Right annotation -->
+        <rect x="1010" y="135" width="130" height="42" rx="8" class="node-rect"/>
+        <text x="1075" y="155" class="node-text" text-anchor="middle">Orchestrator</text>
+        <text x="1075" y="169" class="node-sub" text-anchor="middle">编排 / 状态机</text>
+        <path d="M 1010,156 L 990,156 L 990,346 L 990,346" class="flow-line flow-dash"/>
+        <text x="1075" y="200" class="node-sub" text-anchor="middle" fill="#ff8964">协调全流程</text>
+        <text x="1075" y="214" class="node-sub" text-anchor="middle">异步任务池</text>
+        <text x="1075" y="228" class="node-sub" text-anchor="middle">错误恢复</text>
+      </svg>
+    </div>
+    <div class="df-legend stagger">
+      <span class="lg iris"><i></i>结构化数据 / 输入</span>
+      <span class="lg ember"><i></i>LLM 智能环节</span>
+      <span class="lg green"><i></i>统一输出 / 最终答案</span>
+      <span class="lg line"><i></i>数据流向</span>
+      <span style="margin-left:auto; color:var(--smoke); font-size:11px;">虚线 = 元数据 / 旁路通道</span>
+    </div>
+  </section>
+
+  <!-- ============ Slide 05 · 五层架构 ============ -->
+  <section class="slide s-arch">
+    <div class="s-head stagger">
+      <div>
+        <span class="kicker">04 / 系统架构</span>
+        <h1 class="h-1">五层架构，统一到 SvdJsonDocument</h1>
+      </div>
+      <p class="lead">以结构化解析为底座，LLM 仅在翻译、章节定位、关系发现、答案合成等环节按需介入——不是向量数据库套壳。</p>
+    </div>
+    <div class="arch-stack stagger">
+      <div class="arch-layer"><div class="a-lbl">展示层</div><div><div class="a-name">前端单页应用 · 原生 HTML/CSS/JS</div><div class="a-modules"><span class="arch-pill">寄存器可视化</span><span class="arch-pill">PDF 浏览器</span><span class="arch-pill">AI 对话</span><span class="arch-pill">配置面板</span><span class="arch-pill">ECharts · PDF.js · marked</span></div></div></div>
+      <div class="arch-layer"><div class="a-lbl">接口层</div><div><div class="a-name">FastAPI · SSE 流式 + 异步任务池</div><div class="a-modules"><span class="arch-pill">REST API</span><span class="arch-pill">SSE 流式输出</span><span class="arch-pill">ThreadPoolExecutor</span><span class="arch-pill">CORS 安全边界</span></div></div></div>
+      <div class="arch-layer"><div class="a-lbl">编排 / 提取</div><div><div class="a-name">Orchestrator + 双引擎提取器</div><div class="a-modules"><span class="arch-pill hl">PDF 三层解析</span><span class="arch-pill">正则快速提取</span><span class="arch-pill">LangChain 多 Agent</span><span class="arch-pill">SVD XML 转换</span></div></div></div>
+      <div class="arch-layer"><div class="a-lbl">RAG 引擎</div><div><div class="a-name">Coordinator + 4 专家混合检索</div><div class="a-modules"><span class="arch-pill">PDF 语义</span><span class="arch-pill">PDF 关键词</span><span class="arch-pill">JSON 结构</span><span class="arch-pill hl">GraphRAG 图谱</span><span class="arch-pill">AnswerVerifier</span></div></div></div>
+      <div class="arch-layer"><div class="a-lbl">存储 / 知识</div><div><div class="a-name">按芯片分库 · data/chips/{chip}/</div><div class="a-modules"><span class="arch-pill">manifest.json</span><span class="arch-pill">ChromaDB HNSW</span><span class="arch-pill">graph.json 图谱</span><span class="arch-pill">term_align 术语对齐</span></div></div></div>
+      <div class="arch-note"><span class="a-key">统一契约 →</span><span>所有输入最终汇聚到 <b style="color:var(--snow)">SvdJsonDocument</b> 领域模型（设备 / 外设 / 寄存器 / 位域 / 中断 / DMA / 引脚），是提取、存储、检索、可视化之间的唯一真相源。</span></div>
+    </div>
+  </section>
+
+  <!-- ============ Slide 06 · SvdJsonDocument ER 图 (SVG) ============ -->
+  <section class="slide s-er">
+    <div class="s-head stagger">
+      <div>
+        <span class="kicker">05 / 数据模型</span>
+        <h1 class="h-1">SvdJsonDocument · 唯一真相源</h1>
+      </div>
+      <p class="lead">贴近 ARM CMSIS-SVD 标准，7 类实体 + 关联关系，贯穿提取→存储→检索→可视化全链路。</p>
+    </div>
+    <div class="er-wrap stagger">
+      <div class="er-diagram">
+        <svg class="diagram" viewBox="0 0 620 430" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <marker id="erArr" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#6b6c6d"/></marker>
+          </defs>
+
+          <!-- Device (top center) -->
+          <rect x="240" y="10" width="140" height="50" rx="8" class="node-rect-iris"/>
+          <text x="310" y="30" class="node-text" text-anchor="middle">Device</text>
+          <text x="310" y="44" class="node-sub" text-anchor="middle">设备 · 顶层</text>
+          <text x="310" y="56" class="node-tag" text-anchor="middle">name · vendor · version</text>
+
+          <!-- Peripheral (center) -->
+          <rect x="240" y="120" width="140" height="50" rx="8" class="node-rect-iris"/>
+          <text x="310" y="140" class="node-text" text-anchor="middle">Peripheral</text>
+          <text x="310" y="154" class="node-sub" text-anchor="middle">外设 · GPIO/USART/TIM</text>
+          <text x="310" y="166" class="node-tag" text-anchor="middle">baseAddress · groupName</text>
+
+          <!-- Register (center lower) -->
+          <rect x="240" y="230" width="140" height="50" rx="8" class="node-rect-iris"/>
+          <text x="310" y="250" class="node-text" text-anchor="middle">Register</text>
+          <text x="310" y="264" class="node-sub" text-anchor="middle">寄存器</text>
+          <text x="310" y="276" class="node-tag" text-anchor="middle">addressOffset · resetValue</text>
+
+          <!-- Field (bottom center) -->
+          <rect x="240" y="340" width="140" height="50" rx="8" class="node-rect-iris"/>
+          <text x="310" y="360" class="node-text" text-anchor="middle">Field</text>
+          <text x="310" y="374" class="node-sub" text-anchor="middle">位域</text>
+          <text x="310" y="386" class="node-tag" text-anchor="middle">bitOffset · bitWidth · enum</text>
+
+          <!-- Interrupt (left) -->
+          <rect x="40" y="175" width="140" height="50" rx="8" class="node-rect-ember"/>
+          <text x="110" y="195" class="node-text" text-anchor="middle">Interrupt</text>
+          <text x="110" y="209" class="node-sub" text-anchor="middle">中断</text>
+          <text x="110" y="221" class="node-tag node-tag-ember" text-anchor="middle">IRQn · handler</text>
+
+          <!-- DMA (right top) -->
+          <rect x="440" y="120" width="140" height="50" rx="8" class="node-rect-ember"/>
+          <text x="510" y="140" class="node-text" text-anchor="middle">DMA Stream</text>
+          <text x="510" y="154" class="node-sub" text-anchor="middle">DMA 通道</text>
+          <text x="510" y="166" class="node-tag node-tag-ember" text-anchor="middle">channel · request line</text>
+
+          <!-- Pin (right lower) -->
+          <rect x="440" y="230" width="140" height="50" rx="8" class="node-rect-ember"/>
+          <text x="510" y="250" class="node-text" text-anchor="middle">Pin / AF</text>
+          <text x="510" y="264" class="node-sub" text-anchor="middle">引脚 / 复用</text>
+          <text x="510" y="276" class="node-tag node-tag-ember" text-anchor="middle">port · pinNum · altFunc</text>
+
+          <!-- Clock (left lower) -->
+          <rect x="40" y="285" width="140" height="50" rx="8" class="node-rect-ember"/>
+          <text x="110" y="305" class="node-text" text-anchor="middle">Clock</text>
+          <text x="110" y="319" class="node-sub" text-anchor="middle">时钟域</text>
+          <text x="110" y="331" class="node-tag node-tag-ember" text-anchor="middle">bus · enableReg · prescaler</text>
+
+          <!-- Relations (lines) -->
+          <!-- Device 1→N Peripheral -->
+          <path d="M 310,60 L 310,120" class="flow-line" marker-end="url(#erArr)"/>
+          <text x="318" y="95" class="axis-label">1 : N</text>
+          <!-- Peripheral 1→N Register -->
+          <path d="M 310,170 L 310,230" class="flow-line" marker-end="url(#erArr)"/>
+          <text x="318" y="205" class="axis-label">1 : N</text>
+          <!-- Register 1→N Field -->
+          <path d="M 310,280 L 310,340" class="flow-line" marker-end="url(#erArr)"/>
+          <text x="318" y="315" class="axis-label">1 : N</text>
+          <!-- Peripheral → Interrupt -->
+          <path d="M 240,150 L 180,150 L 180,195 L 180,200 L 180,200" class="flow-line flow-dash"/>
+          <path d="M 180,200 L 180,200" class="flow-line flow-dash"/>
+          <line x1="240" y1="150" x2="180" y2="150" class="flow-line flow-dash"/>
+          <line x1="180" y1="150" x2="180" y2="175" class="flow-line flow-dash" marker-end="url(#erArr)"/>
+          <text x="185" y="170" class="axis-label">triggers</text>
+          <!-- Peripheral → DMA -->
+          <line x1="380" y1="150" x2="440" y2="150" class="flow-line flow-dash" marker-end="url(#erArr)"/>
+          <text x="395" y="143" class="axis-label">dmaReq</text>
+          <!-- Peripheral → Pin -->
+          <line x1="380" y1="255" x2="440" y2="255" class="flow-line flow-dash" marker-end="url(#erArr)"/>
+          <text x="395" y="248" class="axis-label">mappedTo</text>
+          <!-- Peripheral → Clock -->
+          <line x1="240" y1="255" x2="180" y2="255" class="flow-line flow-dash"/>
+          <line x1="180" y1="255" x2="180" y2="285" class="flow-line flow-dash" marker-end="url(#erArr)"/>
+          <text x="185" y="275" class="axis-label">clockedBy</text>
+
+          <!-- Legend -->
+          <rect x="40" y="10" width="14" height="14" rx="3" class="node-rect-iris"/>
+          <text x="60" y="22" class="axis-label">核心层级实体</text>
+          <rect x="40" y="30" width="14" height="14" rx="3" class="node-rect-ember"/>
+          <text x="60" y="42" class="axis-label">关联实体（跨章节）</text>
+          <line x1="40" y1="58" x2="54" y2="58" class="flow-line flow-dash"/>
+          <text x="60" y="62" class="axis-label">关联关系（GraphRAG 边）</text>
+        </svg>
+      </div>
+      <div class="er-side">
+        <div class="er-card iris">
+          <div class="e-tag">CORE HIERARCHY</div>
+          <div class="e-title">四层核心实体</div>
+          <div class="e-desc">Device → Peripheral → Register → Field，严格层级关系，对应 CMSIS-SVD 标准结构。</div>
+          <div class="e-fields"><span class="e-field">name</span><span class="e-field">baseAddress</span><span class="e-field">addressOffset</span><span class="e-field">bitOffset</span><span class="e-field">resetValue</span></div>
+        </div>
+        <div class="er-card ember">
+          <div class="e-tag">CROSS-CUTTING</div>
+          <div class="e-title">四类关联实体</div>
+          <div class="e-desc">Interrupt / DMA / Pin / Clock 跨章节散落，由 LLM Agent 补充并写入图谱边。</div>
+          <div class="e-fields"><span class="e-field">IRQn</span><span class="e-field">dmaReq</span><span class="e-field">altFunc</span><span class="e-field">bus</span><span class="e-field">prescaler</span></div>
+        </div>
+        <div class="er-card">
+          <div class="e-tag" style="color:var(--green);">UNIVERSAL CONTRACT</div>
+          <div class="e-title">一处定义，处处消费</div>
+          <div class="e-desc">提取器输出它、ChromaDB 向量化它、GraphRAG 建图谱、前端渲染它——同一份 JSON，避免多份真相。</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Slide 07 · 双引擎 ============ -->
+  <section class="slide s-dual">
+    <div class="s-head stagger">
+      <div>
+        <span class="kicker">06 / 数据提取</span>
+        <h1 class="h-1">正则快速 + LLM 智能，双引擎互补</h1>
+      </div>
+      <p class="lead">结构规整的手册走快速通道，格式复杂的手册走 AI 通道，两路结果统一为同一领域模型。</p>
+    </div>
+    <div class="dual-body stagger">
+      <div class="dual-col hl-iris">
+        <span class="d-tag"><span class="d-dot"></span>快速模式 · REGEX</span>
+        <div class="d-title">正则 + 文本模式识别</div>
+        <div class="d-speed">~8<em> s / 1000 页</em></div>
+        <ul class="d-list">
+          <li>章节命名模式匹配 + 地址 / 表格特征提取</li>
+          <li>无需 LLM API，零 Token 成本</li>
+          <li>结构规整手册、批量预处理首选</li>
+          <li>LLM 未配置时自动降级为此模式</li>
+        </ul>
+      </div>
+      <div class="dual-col hl-ember">
+        <span class="d-tag"><span class="d-dot"></span>AI 智能模式 · LLM</span>
+        <div class="d-title">LangChain 多 Agent 协作</div>
+        <div class="d-speed">~2-5<em> min / 芯片</em></div>
+        <ul class="d-list">
+          <li>章节遍历器 + 候选过滤 + 并行外设提取</li>
+          <li>两阶段寄存器抽取（列表 → 细节）</li>
+          <li>补充地址 / 引脚 / 中断 / DMA / 时钟信息</li>
+          <li>格式复杂手册、追求更高准确率</li>
+        </ul>
+      </div>
+    </div>
+    <div class="dual-foot stagger">
+      <span style="font-size:11px; letter-spacing:0.1em; text-transform:uppercase; color:var(--ember); font-weight:600;">UNIFIED OUTPUT</span>
+      <span>两条路径统一输出 <b>SvdJsonDocument</b>，贴近 <b>ARM CMSIS-SVD</b> 标准，兼容 Keil / STM32CubeIDE 生态。</span>
+    </div>
+  </section>
+
+  <!-- ============ Slide 08 · Multi-Agent 编排 (SVG) ============ -->
+  <section class="slide s-agent">
+    <div class="s-head stagger">
+      <div>
+        <span class="kicker">07 / 多 Agent 编排</span>
+        <h1 class="h-1">LLM 智能模式内部 · 5 Agent 流水线</h1>
+      </div>
+      <p class="lead">章节遍历 → 候选过滤 → 并行外设提取 → 两阶段寄存器抽取 → 关联信息补充，Orchestrator 统一调度与状态管理。</p>
+    </div>
+    <div class="agent-wrap stagger">
+      <svg class="diagram" viewBox="0 0 1100 440" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <marker id="aArr" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#ff8964"/></marker>
+          <marker id="aArrI" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#5683da"/></marker>
+        </defs>
+
+        <!-- Orchestrator top -->
+        <rect x="380" y="10" width="340" height="44" rx="22" class="node-rect-ember"/>
+        <text x="550" y="30" class="node-text" text-anchor="middle">Orchestrator · 编排器</text>
+        <text x="550" y="44" class="node-sub" text-anchor="middle">状态机 · 任务池 · 错误恢复 · 缓存</text>
+
+        <!-- Agent 1: Chapter Iterator -->
+        <rect x="40" y="100" width="200" height="60" rx="10" class="node-rect"/>
+        <text x="140" y="122" class="node-text" text-anchor="middle">① 章节遍历器</text>
+        <text x="140" y="138" class="node-sub" text-anchor="middle">Chapter Iterator</text>
+        <text x="140" y="152" class="node-tag" text-anchor="middle">输入: 结构化章节树</text>
+
+        <!-- Agent 2: Candidate Filter -->
+        <rect x="270" y="100" width="200" height="60" rx="10" class="node-rect"/>
+        <text x="370" y="122" class="node-text" text-anchor="middle">② 候选过滤</text>
+        <text x="370" y="138" class="node-sub" text-anchor="middle">Candidate Filter</text>
+        <text x="370" y="152" class="node-tag" text-anchor="middle">关键词命中 → 候选外设</text>
+
+        <!-- Agent 3: Parallel Peripheral Extractor -->
+        <rect x="500" y="100" width="240" height="60" rx="10" class="node-rect-ember"/>
+        <text x="620" y="122" class="node-text" text-anchor="middle">③ 并行外设提取</text>
+        <text x="620" y="138" class="node-sub" text-anchor="middle">Parallel Peripheral Extractor</text>
+        <text x="620" y="152" class="node-tag node-tag-ember" text-anchor="middle">ThreadPool · 每外设独立 Agent</text>
+
+        <!-- Agent 4: Two-stage Register -->
+        <rect x="770" y="100" width="200" height="60" rx="10" class="node-rect-ember"/>
+        <text x="870" y="122" class="node-text" text-anchor="middle">④ 两阶段寄存器</text>
+        <text x="870" y="138" class="node-sub" text-anchor="middle">Register Extractor</text>
+        <text x="870" y="152" class="node-tag node-tag-ember" text-anchor="middle">列表抽取 → 细节补全</text>
+
+        <!-- Arrows top row -->
+        <path d="M 240,130 L 270,130" class="flow-line-ember" marker-end="url(#aArr)"/>
+        <path d="M 470,130 L 500,130" class="flow-line-ember" marker-end="url(#aArr)"/>
+        <path d="M 740,130 L 770,130" class="flow-line-ember" marker-end="url(#aArr)"/>
+
+        <!-- Orchestrator → Agent 1 -->
+        <path d="M 470,54 L 470,75 L 140,75 L 140,100" class="flow-line-iris" marker-end="url(#aArrI)"/>
+
+        <!-- Stage detail: two-stage register (expanded) -->
+        <rect x="770" y="200" width="95" height="44" rx="8" class="node-rect"/>
+        <text x="817" y="220" class="node-text" text-anchor="middle" font-size="11">阶段 A</text>
+        <text x="817" y="234" class="node-sub" text-anchor="middle">寄存器列表</text>
+        <rect x="875" y="200" width="95" height="44" rx="8" class="node-rect"/>
+        <text x="922" y="220" class="node-text" text-anchor="middle" font-size="11">阶段 B</text>
+        <text x="922" y="234" class="node-sub" text-anchor="middle">逐个补全</text>
+        <path d="M 870,160 L 870,180 L 817,180 L 817,200" class="flow-line-ember" marker-end="url(#aArr)"/>
+        <path d="M 865,222 L 875,222" class="flow-line-ember" marker-end="url(#aArr)"/>
+
+        <!-- Agent 5: Relation Supplementer (bottom) -->
+        <rect x="380" y="290" width="340" height="60" rx="10" class="node-rect-ember"/>
+        <text x="550" y="312" class="node-text" text-anchor="middle">⑤ 关联信息补充</text>
+        <text x="550" y="328" class="node-sub" text-anchor="middle">Relation Supplementer</text>
+        <text x="550" y="342" class="node-tag node-tag-ember" text-anchor="middle">地址 / 引脚 / 中断 / DMA / 时钟</text>
+
+        <!-- Agent 4 → Agent 5 -->
+        <path d="M 870,244 L 870,270 L 550,270 L 550,290" class="flow-line-ember" marker-end="url(#aArr)"/>
+        <!-- Agent 3 → Agent 5 (bypass) -->
+        <path d="M 620,160 L 620,290" class="flow-line flow-dash" marker-end="url(#aArr)"/>
+
+        <!-- Output -->
+        <rect x="380" y="380" width="340" height="44" rx="10" class="node-rect-green"/>
+        <text x="550" y="400" class="node-text" text-anchor="middle">SvdJsonDocument</text>
+        <text x="550" y="414" class="node-sub" text-anchor="middle">→ ChromaDB + graph.json + manifest</text>
+        <path d="M 550,350 L 550,380" class="flow-line-iris" marker-end="url(#aArrI)"/>
+
+        <!-- Left annotations -->
+        <text x="140" y="92" class="node-sub" text-anchor="middle" fill="#5683da">LLM 章节定位</text>
+        <text x="370" y="92" class="node-sub" text-anchor="middle" fill="#5683da">规则 + 语义</text>
+        <text x="140" y="180" class="axis-label" text-anchor="middle">减少 LLM 调用</text>
+        <text x="370" y="180" class="axis-label" text-anchor="middle">只送相关章节</text>
+        <text x="620" y="180" class="axis-label" text-anchor="middle" fill="#ff8964">并发加速 4-8x</text>
+
+        <!-- Right metrics box -->
+        <rect x="40" y="290" width="300" height="120" rx="10" class="node-rect"/>
+        <text x="60" y="312" class="node-text">关键工程优化</text>
+        <text x="60" y="332" class="node-sub">• 指数退避重试 3 次 · 120s 超时</text>
+        <text x="60" y="348" class="node-sub">• 磁盘缓存（章节 hash 复用）</text>
+        <text x="60" y="364" class="node-sub">• 三级 JSON 解析兜底</text>
+        <text x="60" y="380" class="node-sub">• 受控占位符 GPIOx → GPIO[A-G]</text>
+        <text x="60" y="396" class="node-sub">• 提取失败降级正则模式</text>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ============ Slide 09 · 三层 PDF 解析 (SVG) ============ -->
+  <section class="slide s-pdf">
+    <div class="s-head stagger">
+      <div>
+        <span class="kicker">08 / PDF 解析</span>
+        <h1 class="h-1">三层递进 · 原文保留率 49.7% → 99.1%</h1>
+      </div>
+      <p class="lead">不直接"全文切块 → 向量化"，而是物理 → 结构化 → 检索块三层递进，直接决定上层 RAG 召回天花板。</p>
+    </div>
+    <div class="pdf-wrap stagger">
+      <div class="pdf-flow">
+        <svg class="diagram" viewBox="0 0 620 430" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <marker id="pArr" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#6b6c6d"/></marker>
+          </defs>
+
+          <!-- Input PDF -->
+          <rect x="230" y="10" width="160" height="44" rx="8" class="node-rect-iris"/>
+          <text x="310" y="30" class="node-text" text-anchor="middle">原始 PDF</text>
+          <text x="310" y="44" class="node-sub" text-anchor="middle">RM0008 · 1136 页</text>
+
+          <!-- L1 Physical -->
+          <rect x="180" y="90" width="260" height="70" rx="10" class="node-rect"/>
+          <text x="310" y="112" class="node-text" text-anchor="middle">L1 · 物理解析</text>
+          <text x="310" y="127" class="node-sub" text-anchor="middle">pdf_parser.py · PyMuPDF</text>
+          <text x="310" y="143" class="node-tag" text-anchor="middle">TextBlock + TableBlock</text>
+          <text x="310" y="155" class="node-sub" text-anchor="middle">bbox / 字体 / 页码 · OCR 检测</text>
+
+          <!-- L2 Structure -->
+          <rect x="180" y="195" width="260" height="70" rx="10" class="node-rect-ember"/>
+          <text x="310" y="217" class="node-text" text-anchor="middle">L2 · 结构化章节树</text>
+          <text x="310" y="232" class="node-sub" text-anchor="middle">structured_pdf.py</text>
+          <text x="310" y="248" class="node-tag node-tag-ember" text-anchor="middle">ChapterIndex</text>
+          <text x="310" y="260" class="node-sub" text-anchor="middle">标题层级 + Y 坐标范围 + 终点</text>
+
+          <!-- L3 Chunk -->
+          <rect x="180" y="300" width="260" height="70" rx="10" class="node-rect-green"/>
+          <text x="310" y="322" class="node-text" text-anchor="middle">L3 · 检索分块</text>
+          <text x="310" y="337" class="node-sub" text-anchor="middle">pdf_chunk_splitter.py</text>
+          <text x="310" y="353" class="node-tag" text-anchor="middle" fill="#6ee7a8">420 token + 60 滑窗</text>
+          <text x="310" y="365" class="node-sub" text-anchor="middle">按章节边界 · page_start/end</text>
+
+          <!-- Output -->
+          <rect x="230" y="395" width="160" height="30" rx="8" class="node-rect-green"/>
+          <text x="310" y="415" class="node-text" text-anchor="middle" font-size="11">→ ChromaDB 向量库</text>
+
+          <!-- Arrows -->
+          <path d="M 310,54 L 310,90" class="flow-line" marker-end="url(#pArr)"/>
+          <path d="M 310,160 L 310,195" class="flow-line-ember" marker-end="url(#pArr)"/>
+          <path d="M 310,265 L 310,300" class="flow-line-ember" marker-end="url(#pArr)"/>
+          <path d="M 310,370 L 310,395" class="flow-line-iris" marker-end="url(#pArr)"/>
+
+          <!-- Left annotations -->
+          <rect x="20" y="95" width="140" height="60" rx="8" class="node-rect"/>
+          <text x="90" y="115" class="node-sub" text-anchor="middle" fill="#5683da">布局保留</text>
+          <text x="90" y="131" class="node-sub" text-anchor="middle">页眉页脚清理</text>
+          <text x="90" y="145" class="node-sub" text-anchor="middle">表格识别</text>
+          <line x1="160" y1="125" x2="180" y2="125" class="flow-line flow-dash"/>
+
+          <rect x="20" y="200" width="140" height="60" rx="8" class="node-rect"/>
+          <text x="90" y="220" class="node-sub" text-anchor="middle" fill="#ff8964">书签 / 标题双模式</text>
+          <text x="90" y="236" class="node-sub" text-anchor="middle">父不复因子</text>
+          <text x="90" y="250" class="node-sub" text-anchor="middle">同页多章节边界</text>
+          <line x1="160" y1="230" x2="180" y2="230" class="flow-line flow-dash"/>
+
+          <rect x="20" y="305" width="140" height="60" rx="8" class="node-rect"/>
+          <text x="90" y="325" class="node-sub" text-anchor="middle" fill="#6ee7a8">非字数切分</text>
+          <text x="90" y="341" class="node-sub" text-anchor="middle">短章节不跳过</text>
+          <text x="90" y="355" class="node-sub" text-anchor="middle">重叠去重</text>
+          <line x1="160" y1="335" x2="180" y2="335" class="flow-line flow-dash"/>
+
+          <!-- Right annotations -->
+          <rect x="460" y="95" width="140" height="60" rx="8" class="node-rect"/>
+          <text x="530" y="115" class="node-sub" text-anchor="middle">文本覆盖率</text>
+          <text x="530" y="135" class="node-tag" text-anchor="middle" fill="#5683da">判断 OCR 必要性</text>
+          <line x1="460" y1="125" x2="440" y2="125" class="flow-line flow-dash"/>
+
+          <rect x="460" y="200" width="140" height="60" rx="8" class="node-rect"/>
+          <text x="530" y="220" class="node-sub" text-anchor="middle">章节树缓存</text>
+          <text x="530" y="240" class="node-tag node-tag-ember" text-anchor="middle">加速二次提取</text>
+          <line x1="460" y1="230" x2="440" y2="230" class="flow-line flow-dash"/>
+
+          <rect x="460" y="305" width="140" height="60" rx="8" class="node-rect"/>
+          <text x="530" y="325" class="node-sub" text-anchor="middle">元数据保留</text>
+          <text x="530" y="345" class="node-tag" text-anchor="middle" fill="#6ee7a8">答案引用页码</text>
+          <line x1="460" y1="335" x2="440" y2="335" class="flow-line flow-dash"/>
+        </svg>
+      </div>
+      <div class="pdf-side">
+        <div class="pdf-stat">
+          <div class="ps-tag">BEFORE · 旧方案</div>
+          <div class="ps-val" style="color:var(--red);">49.7<em>%</em></div>
+          <div class="ps-desc">全文直接切块 → 大量章节文本丢失，非法页码章节 551 个</div>
+        </div>
+        <div class="pdf-stat" style="border-color:var(--ember-line);">
+          <div class="ps-tag" style="color:var(--green);">AFTER · 三层解析</div>
+          <div class="ps-val">99.1<em>%</em></div>
+          <div class="ps-desc">原文保留率提升近 50 个百分点，非法页码章节归零</div>
+        </div>
+        <div class="ba-chips">
+          <span class="ba-chip ba-before">非法章节 551→0</span>
+          <span class="ba-chip ba-before">文本放大 315.8%</span>
+          <span class="ba-chip ba-after">单块最大 419 tok</span>
+          <span class="ba-chip ba-after">滑窗 60 tok</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Slide 10 · 4 专家检索合并 (SVG) ============ -->
+  <section class="slide s-merge">
+    <div class="s-head stagger">
+      <div>
+        <span class="kicker">09 / 混合检索</span>
+        <h1 class="h-1">4 专家并行 · 分数合并 + 交叉证据加分</h1>
+      </div>
+      <p class="lead">不是单一向量搜索：纯语义对精确地址差，纯关键词对自然语言弱——4 路互补，同章节被两路命中获加分。</p>
+    </div>
+    <div class="merge-wrap stagger">
+      <svg class="diagram" viewBox="0 0 1100 450" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <marker id="mArr" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#5683da"/></marker>
+          <marker id="mArrE" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#ff8964"/></marker>
+        </defs>
+
+        <!-- Query -->
+        <rect x="430" y="10" width="240" height="44" rx="22" class="node-rect-iris"/>
+        <text x="550" y="30" class="node-text" text-anchor="middle">用户查询</text>
+        <text x="550" y="44" class="node-sub" text-anchor="middle">"USART1 接哪个时钟？波特率怎么算？"</text>
+
+        <!-- Coordinator -->
+        <rect x="430" y="80" width="240" height="40" rx="20" class="node-rect-ember"/>
+        <text x="550" y="105" class="node-text" text-anchor="middle">Coordinator · 路由分发</text>
+        <path d="M 550,54 L 550,80" class="flow-line-iris" marker-end="url(#mArr)"/>
+
+        <!-- 4 experts fan out -->
+        <rect x="40" y="160" width="220" height="80" rx="10" class="node-rect-iris"/>
+        <text x="150" y="182" class="node-text" text-anchor="middle">① PDF 语义专家</text>
+        <text x="150" y="197" class="node-sub" text-anchor="middle">bge-m3 · cosine</text>
+        <text x="150" y="213" class="node-tag" text-anchor="middle">SEMANTIC</text>
+        <text x="150" y="229" class="node-sub" text-anchor="middle">阈值 0.7高 / 0.5中</text>
+
+        <rect x="290" y="160" width="220" height="80" rx="10" class="node-rect-ember"/>
+        <text x="400" y="182" class="node-text" text-anchor="middle">② PDF 关键词专家</text>
+        <text x="400" y="197" class="node-sub" text-anchor="middle">地址正则归一化</text>
+        <text x="400" y="213" class="node-tag node-tag-ember" text-anchor="middle">KEYWORD</text>
+        <text x="400" y="229" class="node-sub" text-anchor="middle">GPIOx_CRL → GPIO[A-G]_CRL</text>
+
+        <rect x="540" y="160" width="220" height="80" rx="10" class="node-rect-iris"/>
+        <text x="650" y="182" class="node-text" text-anchor="middle">③ JSON 结构专家</text>
+        <text x="650" y="197" class="node-sub" text-anchor="middle">元数据确定性查询</text>
+        <text x="650" y="213" class="node-tag" text-anchor="middle">STRUCTURED</text>
+        <text x="650" y="229" class="node-sub" text-anchor="middle">复位值 / 寄存器数</text>
+
+        <rect x="790" y="160" width="220" height="80" rx="10" class="node-rect-ember"/>
+        <text x="900" y="182" class="node-text" text-anchor="middle">④ GraphRAG 专家</text>
+        <text x="900" y="197" class="node-sub" text-anchor="middle">实体图谱 · 邻接边</text>
+        <text x="900" y="213" class="node-tag node-tag-ember" text-anchor="middle">ENTITY GRAPH</text>
+        <text x="900" y="229" class="node-sub" text-anchor="middle">中英别名 + 前缀扩展</text>
+
+        <!-- fan-out arrows -->
+        <path d="M 510,120 L 150,120 L 150,160" class="flow-line-iris" marker-end="url(#mArr)"/>
+        <path d="M 530,120 L 400,120 L 400,160" class="flow-line-ember" marker-end="url(#mArrE)"/>
+        <path d="M 570,120 L 650,120 L 650,160" class="flow-line-iris" marker-end="url(#mArr)"/>
+        <path d="M 590,120 L 900,120 L 900,160" class="flow-line-ember" marker-end="url(#mArrE)"/>
+
+        <!-- Score merge -->
+        <rect x="320" y="290" width="460" height="50" rx="10" class="node-rect"/>
+        <text x="550" y="312" class="node-text" text-anchor="middle">分数合并 · Score Fusion</text>
+        <text x="550" y="328" class="node-sub" text-anchor="middle">归一化 + 加权 + 交叉证据加分（同一章节被两路命中 +0.15）</text>
+
+        <!-- experts → merge -->
+        <path d="M 150,240 L 150,270 L 450,270 L 450,290" class="flow-line" marker-end="url(#mArr)"/>
+        <path d="M 400,240 L 400,290" class="flow-line" marker-end="url(#mArr)"/>
+        <path d="M 650,240 L 650,290" class="flow-line" marker-end="url(#mArr)"/>
+        <path d="M 900,240 L 900,270 L 650,270 L 650,290" class="flow-line" marker-end="url(#mArr)"/>
+
+        <!-- Rerank -->
+        <rect x="320" y="370" width="460" height="44" rx="10" class="node-rect-ember"/>
+        <text x="550" y="390" class="node-text" text-anchor="middle">Top-K 重排序 · 去重 · 来源页码标注</text>
+        <text x="550" y="404" class="node-sub" text-anchor="middle">→ 送入答案合成 + 验证闭环</text>
+        <path d="M 550,340 L 550,370" class="flow-line-ember" marker-end="url(#mArrE)"/>
+
+        <!-- Right annotation box -->
+        <rect x="820" y="290" width="240" height="124" rx="10" class="node-rect"/>
+        <text x="840" y="312" class="node-text">为什么必须混合？</text>
+        <text x="840" y="332" class="node-sub">• 纯语义：对 0x40010800 精确地址差</text>
+        <text x="840" y="348" class="node-sub">• 纯关键词：对"串口怎么工作"弱</text>
+        <text x="840" y="364" class="node-sub">• JSON：直接命中复位值等结构</text>
+        <text x="840" y="380" class="node-sub">• GraphRAG：跨章节依赖关联</text>
+        <text x="840" y="400" class="node-tag node-tag-ember">交叉证据 = 抗单路失效</text>
+
+        <!-- Left annotation -->
+        <rect x="20" y="290" width="280" height="124" rx="10" class="node-rect"/>
+        <text x="40" y="312" class="node-text">召回率演进</text>
+        <text x="40" y="332" class="node-sub">• V1 仅关键词：召回 0.00</text>
+        <text x="40" y="348" class="node-sub">• V2 +语义：召回 0.64</text>
+        <text x="40" y="364" class="node-sub">• V6 +4专家混合：召回 0.85</text>
+        <text x="40" y="380" class="node-sub">• V6.4 +GraphRAG：召回 0.95</text>
+        <text x="40" y="404" class="node-tag" fill="#6ee7a8">+GraphRAG 提升最大</text>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ============ Slide 11 · 答案验证闭环 (SVG) ============ -->
+  <section class="slide s-verify">
+    <div class="s-head stagger">
+      <div>
+        <span class="kicker">10 / 答案验证</span>
+        <h1 class="h-1">AnswerVerifier · 防 LLM 幻觉的最后一道闸</h1>
+      </div>
+      <p class="lead">合成的答案不能直接吐给用户——先提取关键断言，逐条回原文交叉验证，再给出置信度。</p>
+    </div>
+    <div class="verify-wrap stagger">
+      <div class="verify-flow">
+        <svg class="diagram" viewBox="0 0 620 430" preserveAspectRatio="xMidYMid meet">
+          <defs>
+            <marker id="vArr" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#ff8964"/></marker>
+            <marker id="vArrI" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#5683da"/></marker>
+          </defs>
+
+          <!-- Input: retrieved chunks -->
+          <rect x="190" y="10" width="240" height="44" rx="8" class="node-rect-iris"/>
+          <text x="310" y="30" class="node-text" text-anchor="middle">Top-K 检索片段</text>
+          <text x="310" y="44" class="node-sub" text-anchor="middle">4 专家合并 · 带来源页码</text>
+
+          <!-- LLM synthesize -->
+          <rect x="190" y="80" width="240" height="44" rx="8" class="node-rect-ember"/>
+          <text x="310" y="100" class="node-text" text-anchor="middle">LLM 答案合成</text>
+          <text x="310" y="114" class="node-sub" text-anchor="middle">生成自然语言 + C 代码</text>
+          <path d="M 310,54 L 310,80" class="flow-line-iris" marker-end="url(#vArrI)"/>
+
+          <!-- Assertion extraction -->
+          <rect x="190" y="150" width="240" height="50" rx="8" class="node-rect"/>
+          <text x="310" y="170" class="node-text" text-anchor="middle">① 关键断言提取</text>
+          <text x="310" y="185" class="node-sub" text-anchor="middle">"USART1 接 APB2"</text>
+          <text x="310" y="197" class="node-tag" text-anchor="middle">"GPIOA 基地址 0x40010800"</text>
+          <path d="M 310,124 L 310,150" class="flow-line-ember" marker-end="url(#vArr)"/>
+
+          <!-- Cross verify -->
+          <rect x="190" y="225" width="240" height="50" rx="8" class="node-rect-ember"/>
+          <text x="310" y="245" class="node-text" text-anchor="middle">② 逐条交叉验证</text>
+          <text x="310" y="260" class="node-sub" text-anchor="middle">规则匹配 + 语义相似度</text>
+          <text x="310" y="272" class="node-tag node-tag-ember" text-anchor="middle">vs 来源文本</text>
+          <path d="M 310,200 L 310,225" class="flow-line-ember" marker-end="url(#vArr)"/>
+
+          <!-- Score -->
+          <rect x="190" y="300" width="240" height="50" rx="8" class="node-rect"/>
+          <text x="310" y="320" class="node-text" text-anchor="middle">③ 置信度评分</text>
+          <text x="310" y="335" class="node-sub" text-anchor="middle">通过率加权 · 来源覆盖度</text>
+          <text x="310" y="347" class="node-tag" text-anchor="middle">score = Σ(断言通过) / N</text>
+          <path d="M 310,275 L 310,300" class="flow-line-ember" marker-end="url(#vArr)"/>
+
+          <!-- Output -->
+          <rect x="190" y="375" width="240" height="44" rx="8" class="node-rect-green"/>
+          <text x="310" y="395" class="node-text" text-anchor="middle">答案 + 置信度徽章</text>
+          <text x="310" y="409" class="node-sub" text-anchor="middle">SSE 流式输出</text>
+          <path d="M 310,350 L 310,375" class="flow-line-iris" marker-end="url(#vArrI)"/>
+
+          <!-- Feedback loop -->
+          <path d="M 430,345 L 480,345 L 480,102 L 430,102" class="flow-line flow-dash" marker-end="url(#vArr)"/>
+          <text x="490" y="225" class="axis-label" fill="#ff8964">低置信度</text>
+          <text x="490" y="240" class="axis-label" fill="#ff8964">触发重检索</text>
+
+          <!-- Left annotation -->
+          <rect x="20" y="150" width="150" height="50" rx="8" class="node-rect"/>
+          <text x="95" y="170" class="node-sub" text-anchor="middle" fill="#5683da">规则断言</text>
+          <text x="95" y="186" class="node-sub" text-anchor="middle">地址格式校验</text>
+          <text x="95" y="198" class="node-sub" text-anchor="middle">数值范围比对</text>
+          <line x1="170" y1="175" x2="190" y2="175" class="flow-line flow-dash"/>
+
+          <rect x="20" y="225" width="150" height="50" rx="8" class="node-rect"/>
+          <text x="95" y="245" class="node-sub" text-anchor="middle" fill="#ff8964">语义断言</text>
+          <text x="95" y="261" class="node-sub" text-anchor="middle">bge-m3 相似度</text>
+          <text x="95" y="273" class="node-sub" text-anchor="middle">阈值 ≥ 0.6 通过</text>
+          <line x1="170" y1="250" x2="190" y2="250" class="flow-line flow-dash"/>
+
+          <rect x="20" y="300" width="150" height="50" rx="8" class="node-rect"/>
+          <text x="95" y="320" class="node-sub" text-anchor="middle" fill="#6ee7a8">覆盖度</text>
+          <text x="95" y="336" class="node-sub" text-anchor="middle">来源片段数</text>
+          <text x="95" y="348" class="node-sub" text-anchor="middle">交叉证据数</text>
+          <line x1="170" y1="325" x2="190" y2="325" class="flow-line flow-dash"/>
+        </svg>
+      </div>
+      <div class="verify-side">
+        <div class="verify-level">
+          <span class="vl-badge vl-high">HIGH</span>
+          <div><div class="vl-title">score &gt; 0.85</div><div class="vl-desc">断言全部通过 + 多源交叉证据，答案直接展示，绿色徽章。</div></div>
+        </div>
+        <div class="verify-level">
+          <span class="vl-badge vl-med">MEDIUM</span>
+          <div><div class="vl-title">0.6 ≤ score ≤ 0.85</div><div class="vl-desc">部分断言未验证，附"建议核对原文"提示，橙色徽章。</div></div>
+        </div>
+        <div class="verify-level">
+          <span class="vl-badge vl-low">LOW</span>
+          <div><div class="vl-title">score &lt; 0.6</div><div class="vl-desc">触发重检索 / 提示"未在手册中找到充分证据"，红色徽章。</div></div>
+        </div>
+        <div style="padding:12px 14px; border:1px dashed var(--edge); border-radius:var(--r-xl); font-size:11.5px; color:var(--ash); line-height:1.5;">
+          <b style="color:var(--ember);">设计哲学 →</b> 不追求 100% 准确，而是让用户知道"什么时候可以信、什么时候要核对"——把 LLM 的不确定性显式化。
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Slide 12 · 可靠性 ============ -->
+  <section class="slide s-dense-list">
+    <div class="s-head stagger">
+      <div>
+        <span class="kicker">11 / 工程可靠性</span>
+        <h1 class="h-1">多层级降级 · 从 Demo 到工具级</h1>
+      </div>
+      <p class="lead">LLM 会超时、向量库会损坏、JSON 会解析失败——全链路兜底，保证日常可用。</p>
+    </div>
+    <div class="dl-grid stagger">
+      <div class="dl-section-h">LLM 调用可靠</div>
+      <div class="dl-section-h iris">向量库 / 任务 / 安全</div>
+      <div class="dl-item"><span class="dl-idx">01</span><div><div class="dl-title">指数退避重试</div><div class="dl-desc">3 次重试 · 120s 超时 · 区分可重试错误。</div></div></div>
+      <div class="dl-item dl-col-r"><span class="dl-idx">01</span><div><div class="dl-title">向量库自恢复</div><div class="dl-desc">HNSW 损坏关键词检测 → reset → 自动重建。</div></div></div>
+      <div class="dl-item"><span class="dl-idx">02</span><div><div class="dl-title">磁盘缓存</div><div class="dl-desc">章节 hash 复用，二次提取零 Token 成本。</div></div></div>
+      <div class="dl-item dl-col-r"><span class="dl-idx">02</span><div><div class="dl-title">任务并发隔离</div><div class="dl-desc">线程池 2 worker · 任务 TTL 清理 · 独立 Orchestrator。</div></div></div>
+      <div class="dl-item"><span class="dl-idx">03</span><div><div class="dl-title">三级 JSON 解析</div><div class="dl-desc">json.loads → 正则修复 → 逐字段提取兜底。</div></div></div>
+      <div class="dl-item dl-col-r"><span class="dl-idx">03</span><div><div class="dl-title">Markdown 清洗</div><div class="dl-desc">白名单标签 · 防 prompt 注入渲染。</div></div></div>
+      <div class="dl-item"><span class="dl-idx">04</span><div><div class="dl-title">LLM 降级正则</div><div class="dl-desc">API 不可用时自动回退到快速正则模式。</div></div></div>
+      <div class="dl-item dl-col-r"><span class="dl-idx">04</span><div><div class="dl-title">安全边界</div><div class="dl-desc">静态资源仅挂 frontend/ · API Key 不返前端。</div></div></div>
+    </div>
+  </section>
+
+  <!-- ============ Slide 13 · 迭代 ============ -->
+  <section class="slide s-dashboard">
+    <div class="s-head stagger">
+      <div>
+        <span class="kicker">12 / 迭代与验证</span>
+        <h1 class="h-1">V1 → V6.4 · 持续工程化迭代</h1>
+      </div>
+      <p class="lead">从 TF-IDF 关键词搜索起步，历经 6 个大版本演进到 4 专家 + 验证闭环的完整 RAG。</p>
+    </div>
+    <div class="dash-metrics stagger">
+      <div class="dash-metric"><div class="dm-value"><em>70</em>/70</div><div class="dm-label">算法测试全部通过</div></div>
+      <div class="dash-metric"><div class="dm-value">13<em>+</em></div><div class="dm-label">关键 Bug 修复 (V6.4.3)</div></div>
+      <div class="dash-metric"><div class="dm-value">99.1<em>%</em></div><div class="dm-label">PDF 原文保留率</div></div>
+      <div class="dash-metric"><div class="dm-value"><em>4</em> 路</div><div class="dm-label">混合检索专家</div></div>
+    </div>
+    <div class="dash-body stagger">
+      <div class="dash-chart">
+        <div class="dc-cap"><span class="dc-title">迭代演进 · RETRIEVAL QUALITY</span><span class="dc-sub">GPIO 基地址查询召回率</span></div>
+        <div class="dc-svg">
+          <svg viewBox="0 0 600 220" preserveAspectRatio="none">
+            <defs><linearGradient id="irisFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#5683da" stop-opacity="0.45"/><stop offset="100%" stop-color="#5683da" stop-opacity="0"/></linearGradient></defs>
+            <line x1="40" y1="30" x2="40" y2="180" stroke="#4a4b50" stroke-width="1"/>
+            <line x1="40" y1="180" x2="580" y2="180" stroke="#4a4b50" stroke-width="1"/>
+            <line x1="40" y1="142.5" x2="580" y2="142.5" stroke="#4a4b50" stroke-width="0.5" stroke-dasharray="3 3" opacity="0.5"/>
+            <line x1="40" y1="105" x2="580" y2="105" stroke="#4a4b50" stroke-width="0.5" stroke-dasharray="3 3" opacity="0.5"/>
+            <line x1="40" y1="67.5" x2="580" y2="67.5" stroke="#4a4b50" stroke-width="0.5" stroke-dasharray="3 3" opacity="0.5"/>
+            <line x1="40" y1="30" x2="580" y2="30" stroke="#4a4b50" stroke-width="0.5" stroke-dasharray="3 3" opacity="0.5"/>
+            <text x="32" y="184" fill="#6b6c6d" font-size="9" text-anchor="end" font-family="JetBrains Mono">0</text>
+            <text x="32" y="146" fill="#6b6c6d" font-size="9" text-anchor="end" font-family="JetBrains Mono">.25</text>
+            <text x="32" y="109" fill="#6b6c6d" font-size="9" text-anchor="end" font-family="JetBrains Mono">.50</text>
+            <text x="32" y="71" fill="#6b6c6d" font-size="9" text-anchor="end" font-family="JetBrains Mono">.75</text>
+            <text x="32" y="34" fill="#6b6c6d" font-size="9" text-anchor="end" font-family="JetBrains Mono">1.0</text>
+            <path d="M 80,180 L 160,92.4 L 240,84 L 320,73.8 L 400,67.8 L 480,51 L 560,24 L 560,180 Z" fill="url(#irisFill)"/>
+            <path d="M 80,180 L 160,92.4 L 240,84 L 320,73.8 L 400,67.8 L 480,51 L 560,24" fill="none" stroke="#5683da" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+            <circle cx="560" cy="24" r="5" fill="#ff8964" stroke="#111114" stroke-width="2"/>
+            <circle cx="80" cy="180" r="3" fill="#5683da"/>
+            <circle cx="160" cy="92.4" r="3" fill="#5683da"/>
+            <circle cx="240" cy="84" r="3" fill="#5683da"/>
+            <circle cx="320" cy="73.8" r="3" fill="#5683da"/>
+            <circle cx="400" cy="67.8" r="3" fill="#5683da"/>
+            <circle cx="480" cy="51" r="3" fill="#5683da"/>
+            <text x="80" y="196" fill="#95979e" font-size="9.5" text-anchor="middle" font-family="JetBrains Mono">V1</text>
+            <text x="160" y="196" fill="#95979e" font-size="9.5" text-anchor="middle" font-family="JetBrains Mono">V2</text>
+            <text x="240" y="196" fill="#95979e" font-size="9.5" text-anchor="middle" font-family="JetBrains Mono">V3</text>
+            <text x="320" y="196" fill="#95979e" font-size="9.5" text-anchor="middle" font-family="JetBrains Mono">V4</text>
+            <text x="400" y="196" fill="#95979e" font-size="9.5" text-anchor="middle" font-family="JetBrains Mono">V5</text>
+            <text x="480" y="196" fill="#95979e" font-size="9.5" text-anchor="middle" font-family="JetBrains Mono">V6</text>
+            <text x="560" y="196" fill="#ff8964" font-size="9.5" text-anchor="middle" font-family="JetBrains Mono" font-weight="600">V6.4</text>
+            <text x="80" y="172" fill="#f08a8a" font-size="9" text-anchor="middle" font-family="JetBrains Mono">0.00</text>
+            <text x="160" y="83" fill="#a9a9aa" font-size="9" text-anchor="middle" font-family="JetBrains Mono">0.64</text>
+            <text x="560" y="15" fill="#ff8964" font-size="10" text-anchor="middle" font-family="JetBrains Mono" font-weight="600">0.95</text>
+          </svg>
+        </div>
+      </div>
+      <div class="dash-highlights">
+        <div class="dash-item"><span class="dash-dot"></span><div><div class="dash-h">V2 · 引入语义向量</div><div class="dash-d">bge-small-zh 本地模型，召回率从 0 提升至 0.64。</div></div></div>
+        <div class="dash-item"><span class="dash-dot"></span><div><div class="dash-h">V4 · 答案验证闭环</div><div class="dash-d">断言提取 + 多源交叉验证，输出置信度。</div></div></div>
+        <div class="dash-item"><span class="dash-dot"></span><div><div class="dash-h">V6 · 按芯片分库持久化</div><div class="dash-d">ChromaDB 独立持久化，重启无需重建。</div></div></div>
+        <div class="dash-item"><span class="dash-dot"></span><div><div class="dash-h">V6.4 · GraphRAG 跨语言</div><div class="dash-d">中英别名 + 前缀匹配，13 项 Bug 修复。</div></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Slide 14 · Closing ============ -->
+  <section class="slide s-close">
+    <div class="close-left">
+      <div class="close-chrome"><span>14 / 14</span><span>Closing</span></div>
+      <div class="manifesto stagger">
+        <div class="m-tag">项目价值</div>
+        <h2>把翻上千页手册，<br>变成<em>和芯片对话</em>。</h2>
+        <p class="sub">从"分钟级翻页"到"秒级问答"，探索 PDF 结构化解析 + 多 Agent RAG + 图谱检索的联合落地，为垂直领域知识问答提供可复用架构。</p>
+      </div>
+      <div class="close-sig"><span>EmbView</span><span>2026 · V6.4</span></div>
+    </div>
+    <div class="close-right">
+      <div class="close-chrome"><span>Takeaways</span><span>03 Points</span></div>
+      <div class="takeaways stagger">
+        <div class="take-item"><div class="num">01</div><div><h3>效率价值</h3><p>查手册从分钟级翻页到秒级问答，寄存器配置不再抄错表；零 API 成本的本地翻译与嵌入（RTX 4060 CUDA 加速）。</p></div></div>
+        <div class="take-item"><div class="num">02</div><div><h3>技术价值</h3><p>三层 PDF 解析 + 4 专家混合检索 + 答案验证闭环，多层级可靠性设计，从 Demo 提升到可日常使用的工具级系统。</p></div></div>
+        <div class="take-item"><div class="num">03</div><div><h3>后续演进</h3><p>P0 引入 Reranker 精排；P1 查询日志学习 + 多芯片联合检索；P2 RAGAS 自动化评估；P3 版面分析模型 LayoutLMv3。</p></div></div>
+      </div>
+      <div class="close-foot">→ <em>Thanks</em> · 让嵌入式开发更高效</div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+(function () {
+  const canvas = document.getElementById('canvas');
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const dotsWrap = document.getElementById('navDots');
+  const curEl = document.getElementById('cur');
+  const progressBar = document.getElementById('progressBar');
+  let idx = 0;
+
+  function updateProgress() {
+    const pct = ((idx + 1) / slides.length) * 100;
+    progressBar.style.width = pct + '%';
+  }
+  updateProgress();
+
+  slides.forEach(function (_, i) {
+    const b = document.createElement('button');
+    if (i === 0) b.classList.add('active');
+    b.addEventListener('click', function () { go(i); });
+    dotsWrap.appendChild(b);
+  });
+  const dots = Array.from(dotsWrap.children);
+
+  function go(n) {
+    n = (n + slides.length) % slides.length;
+    slides[idx].classList.remove('active');
+    dots[idx].classList.remove('active');
+    idx = n;
+    slides[idx].classList.add('active');
+    dots[idx].classList.add('active');
+    curEl.textContent = String(idx + 1).padStart(2, '0');
+    updateProgress();
+  }
+
+  function fit() {
+    const s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    canvas.style.transform = 'translate(-50%, -50%) scale(' + s + ')';
+  }
+  window.addEventListener('resize', fit);
+  fit();
+
+  window.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); go(idx + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(idx - 1); }
+    else if (e.key === 'Home') { go(0); }
+    else if (e.key === 'End') { go(slides.length - 1); }
+  });
+
+  let wheelLock = false;
+  canvas.addEventListener('wheel', function (e) {
+    if (wheelLock) return;
+    if (Math.abs(e.deltaY) < 24) return;
+    wheelLock = true;
+    if (e.deltaY > 0) go(idx + 1); else go(idx - 1);
+    setTimeout(function () { wheelLock = false; }, 600);
+  }, { passive: true });
+
+  let tx = null, ty = null;
+  canvas.addEventListener('touchstart', function (e) { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
+  canvas.addEventListener('touchend', function (e) {
+    if (tx === null) return;
+    const dx = e.changedTouches[0].clientX - tx;
+    const dy = e.changedTouches[0].clientY - ty;
+    if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(dx)) {
+      if (dy < 0) go(idx + 1); else go(idx - 1);
+    }
+    tx = ty = null;
+  }, { passive: true });
+})();
+</script>
+</body>
+</html>

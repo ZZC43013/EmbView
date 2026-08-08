@@ -164,50 +164,6 @@ def clean_stop_words(query: str) -> str:
     return cleaned if cleaned else query
 
 
-def expand_query(query: str, source_tool: str = "") -> str:
-    """
-    综合查询改写：
-    1. 中文术语 → 英文缩写
-    2. JSON 检索时去停用词
-    3. PDF 检索时加领域后缀
-    """
-    q = query.strip()
-    if not q:
-        return q
-
-    expanded = rewrite_query_cn_to_en(q)
-    replaced = expanded != q
-
-    if source_tool == "query_chip_json":
-        expanded = clean_stop_words(expanded)
-        if len(expanded.strip()) < 3:
-            # 提取英文缩写词（纯字符串操作：连续2+大写字母开头的词）
-            en_words = []
-            for word in q.split():
-                cleaned = word.strip('.,;:()[]{}""\'')
-                if len(cleaned) >= 2 and cleaned[0].isupper():
-                    upper_part = ''
-                    for ch in cleaned:
-                        if ch.isupper() or ch.isdigit():
-                            upper_part += ch
-                        else:
-                            break
-                    if len(upper_part) >= 2:
-                        en_words.append(upper_part)
-            if en_words:
-                expanded = " ".join(en_words)
-        expanded = expanded.strip()
-        if not expanded:
-            expanded = q
-    elif source_tool == "search_pdf" and not replaced:
-        if any(x in q for x in ["地址", "位", "配置", "寄存器"]):
-            expanded = q + " register"
-        elif any(x in q for x in ["功能", "介绍", "概述", "特性"]):
-            expanded = q + " peripheral feature"
-
-    return expanded if expanded != q else q + " register"
-
-
 # ───────────────────────── LLM 工具 ─────────────────────────
 
 def create_chat_openai(
@@ -225,6 +181,10 @@ def create_chat_openai(
     }
     if api_key:
         kwargs["api_key"] = api_key
+    elif base_url:
+        # Ollama 等本地 OpenAI 兼容服务不校验 Key，但 OpenAI SDK
+        # 构造时仍需要一个非空占位值。
+        kwargs["api_key"] = "not-needed"
     if base_url:
         url = base_url.rstrip("/")
         if not url.endswith("/v1"):

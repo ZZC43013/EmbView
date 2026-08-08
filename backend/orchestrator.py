@@ -7,12 +7,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Optional, Callable, Any, Dict, Tuple
+from typing import Optional, Callable, Any, Dict
 
 from extractors.pdf_parser import PDFParser, ParsedDocument
-from extractors.structured_pdf import (
-    parse_to_structured, StructuredPdfDocument, get_cache_dir,
-)
+from extractors.structured_pdf import structured_from_parsed, StructuredPdfDocument
 from extractors.pdf_to_svd_json import PdfToSvdJsonExtractor
 from extractors.svd_json_schema import SvdJsonDocument
 
@@ -170,8 +168,7 @@ class ExtractionOrchestrator:
                             progress_callback: Optional[Callable] = None) -> SvdJsonDocument:
         """从已解析的 ParsedDocument 提取"""
         if mode == "llm":
-            struct_doc = StructuredPdfDocument.from_dict(parsed_doc.to_dict())
-            struct_doc._parsed_doc = parsed_doc
+            struct_doc = structured_from_parsed(parsed_doc)
             doc = self.extract_from_structured(struct_doc, progress_callback)
         else:
             doc = self.regex_extractor.extract_from_parsed(parsed_doc, progress_callback)
@@ -296,9 +293,14 @@ class ExtractionOrchestrator:
 
     def parse_pdf_cached(self, pdf_path: str, force: bool = False) -> ParsedDocument:
         """解析 PDF 并缓存 ParsedDocument，避免 search/chapter 接口重复解析"""
-        key = str(Path(pdf_path).resolve())
+        path = Path(pdf_path).resolve()
+        stat = path.stat()
+        key = f"{path}:{stat.st_size}:{stat.st_mtime_ns}"
         if not force and key in self._parsed_doc_cache:
             return self._parsed_doc_cache[key]
+        path_prefix = f"{path}:"
+        for stale_key in [cached for cached in self._parsed_doc_cache if cached.startswith(path_prefix)]:
+            self._parsed_doc_cache.pop(stale_key, None)
         parser = PDFParser(pdf_path)
         doc = parser.parse()
         self._parsed_doc_cache[key] = doc

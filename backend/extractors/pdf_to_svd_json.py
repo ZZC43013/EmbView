@@ -18,7 +18,7 @@ import argparse
 import json
 import copy
 from pathlib import Path
-from typing import List, Dict, Any, Optional, Tuple
+from typing import List, Dict, Optional
 
 # V6.2: 统一外设分组映射，复用 svd_converter 的权威映射表
 from svd_converter import get_group_from_name as _get_group_from_name_external

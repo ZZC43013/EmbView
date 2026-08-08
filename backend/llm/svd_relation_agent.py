@@ -14,10 +14,9 @@ SVD 关联分析 Agent
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Any, Callable
+from typing import Dict, List, Optional, Callable
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "extractors"))
 
@@ -36,7 +35,7 @@ def _get_log():
 
 from svd_json_schema import (
     SvdJsonDocument, Peripheral, PeripheralRelation, BusTopology,
-    Description, PeripheralGroup,
+    Description,
 )
 
 

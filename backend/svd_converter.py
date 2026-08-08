@@ -13,13 +13,12 @@ SVD XML → SvdJsonDocument 转换器
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple, Any
+from typing import Dict, List, Optional, Tuple
 
 # 添加路径
 sys.path.insert(0, str(Path(__file__).parent / "extractors"))

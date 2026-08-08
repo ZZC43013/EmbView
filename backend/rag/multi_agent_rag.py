@@ -15,7 +15,7 @@ V4: 答案验证闭环
 """
 from __future__ import annotations
 
-import json
+import os
 import re
 import traceback
 from dataclasses import dataclass, field
@@ -35,13 +35,13 @@ def _get_log():
     return _log
 
 from langchain_openai import ChatOpenAI
-from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
+from langchain_core.messages import SystemMessage, HumanMessage
 
 from .agentic_rag import (
     PdfKnowledgeIndex,
     JsonKnowledgeIndex,
     AgentEvent,
-    ToolResult,
+    extract_exact_keywords,
 )
 from .common import (
     create_chat_openai,
@@ -56,7 +56,7 @@ from .common import (
 @dataclass
 class SubTask:
     """子任务"""
-    agent: str          # "pdf" / "json"
+    agent: str          # "pdf" / "pdf_keyword" / "json" / "graph"
     query: str          # 子查询
     reason: str = ""    # 分配原因
 
@@ -64,11 +64,53 @@ class SubTask:
 @dataclass
 class SpecialistResult:
     """专家Agent检索结果"""
-    agent: str          # "pdf" / "json"
+    agent: str          # "pdf" / "pdf_keyword" / "json" / "graph"
     query: str
     output: str = ""    # 检索结果文本
     sources: List[Dict] = field(default_factory=list)
     top_score: float = 0.0
+    success: bool = False
+    evidence_count: int = 0
+    retrieval_mode: str = ""
+    failure_reason: str = ""
+
+
+def _estimate_tokens(text: str) -> int:
+    """使用中文字符约 1 token、ASCII 约 4 字符 1 token 的保守估算。"""
+    cjk = sum(1 for char in text if '\u4e00' <= char <= '\u9fff')
+    return cjk + max(1, (len(text) - cjk + 3) // 4)
+
+
+def _truncate_to_token_budget(text: str, max_tokens: int) -> str:
+    """在估算 Token 预算内保留尽可能多的完整文本。"""
+    if not text or max_tokens <= 0:
+        return ""
+    if _estimate_tokens(text) <= max_tokens:
+        return text
+    low, high = 0, len(text)
+    while low < high:
+        mid = (low + high + 1) // 2
+        if _estimate_tokens(text[:mid]) <= max_tokens:
+            low = mid
+        else:
+            high = mid - 1
+    return text[:low].rstrip() + "\n……[已按 Token 预算截断]"
+
+
+class _ContextBudget:
+    """专家证据上下文预算，防止固定字符截断丢失大量信息。"""
+
+    def __init__(self, total_tokens: int = 2600, per_item_tokens: int = 900):
+        self.remaining = total_tokens
+        self.per_item_tokens = per_item_tokens
+
+    def take(self, text: str) -> str:
+        allowance = min(self.remaining, self.per_item_tokens)
+        if allowance <= 0:
+            return ""
+        value = _truncate_to_token_budget(text, allowance)
+        self.remaining = max(0, self.remaining - _estimate_tokens(value))
+        return value
 
 
 @dataclass
@@ -259,8 +301,8 @@ class CoordinatorAgent:
             yield "未找到相关信息。"
             return
 
-        # 过滤掉空结果
-        valid_results = [r for r in results if r.output and "未找到" not in r.output]
+        # 使用结构化状态判断，不再解析“未找到”等自然语言。
+        valid_results = [r for r in results if r.success and r.evidence_count > 0]
         if not valid_results:
             yield "未找到相关信息。"
             return
@@ -269,8 +311,10 @@ class CoordinatorAgent:
         # V6.3: graph 专家返回的也是 PDF chunk，带页码可引用
         results_text = ""
         for i, r in enumerate(valid_results, 1):
-            if r.agent in ("pdf", "pdf_keyword", "graph"):
+            if r.agent in ("pdf", "pdf_keyword"):
                 src_note = "PDF手册内容（含页码，可引用）"
+            elif r.agent == "graph":
+                src_note = "图谱关联证据（可来自 PDF 或 JSON，仅 PDF 证据可引用页码）"
             elif r.agent == "json":
                 src_note = "结构化数据（无页码信息，禁止附页码）"
             else:
@@ -306,6 +350,10 @@ class CoordinatorAgent:
                 yield output
         except Exception as e:
             _get_log().warning("[Coordinator] 流式汇总失败，回退非流式: %s", e, exc_info=True)
+            # V6.4.3: 已有部分流式输出时，不重复生成完整答案，仅补提示后继续
+            if collected:
+                yield "\n\n[流式中断，以上为部分回复]"
+                return
             try:
                 response = self.llm.invoke(messages)
                 output = response.content if hasattr(response, 'content') else str(response)
@@ -327,61 +375,64 @@ class PdfSpecialistAgent:
         """执行PDF检索"""
         result = SpecialistResult(agent="pdf", query=query)
 
-        # 第一轮检索
-        results = self.pdf_index.search(query, top_k=5, pdf_filter=pdf_name)
+        # 第一轮：优先使用语义+精确标识符融合排序。
+        if hasattr(self.pdf_index, "hybrid_search"):
+            results = self.pdf_index.hybrid_search(query, top_k=5, pdf_filter=pdf_name)
+            result.retrieval_mode = "hybrid"
+        else:
+            results = self.pdf_index.search(query, top_k=5, pdf_filter=pdf_name)
+            result.retrieval_mode = "semantic"
         if not results:
             result.output = "【PDF专家】未找到相关章节。"
+            result.failure_reason = "no_semantic_evidence"
             return result
 
         top_score = results[0].get("score", 0.0)
-        result.top_score = top_score
-
-        # 构建输出
-        lines = [f"【PDF专家】查询: {query}", f"命中数: {len(results)}", f"最高相关度: {top_score:.2f}", ""]
-        for i, r in enumerate(results, 1):
-            title = r.get("title", "未知")
-            ps = r.get("page_start", 0)
-            pe = r.get("page_end", 0)
-            content = r.get("content", "")[:300]
-            page_str = f"第{ps}-{pe}页" if ps != pe else f"第{ps}页"
-            lines.append(f"[{i}] {title} ({page_str})\n    摘要: {content}")
-            result.sources.append({
-                "title": title,
-                "page_start": ps,
-                "page_end": pe,
-                "pdf_name": r.get("pdf_name", pdf_name),
-                "chapter_id": r.get("chapter_id", ""),
-                "content": r.get("content", ""),
-                "score": round(r.get("score", top_score), 2),
-            })
 
         # 低分时自动改写再搜一次
         if top_score < 0.5:
             rewritten = self._rewrite_query(query)
             if rewritten != query:
-                lines.append(f"\n--- 自动改写检索: {rewritten} ---")
-                results2 = self.pdf_index.search(rewritten, top_k=3, pdf_filter=pdf_name)
-                if results2:
-                    for i, r in enumerate(results2, 1):
-                        title = r.get("title", "未知")
-                        ps = r.get("page_start", 0)
-                        pe = r.get("page_end", 0)
-                        content = r.get("content", "")[:200]
-                        page_str = f"第{ps}-{pe}页" if ps != pe else f"第{ps}页"
-                        lines.append(f"[改写{i}] {title} ({page_str})\n    摘要: {content}")
-                        result.sources.append({
-                            "title": title,
-                            "page_start": ps,
-                            "page_end": pe,
-                            "pdf_name": r.get("pdf_name", pdf_name),
-                            "chapter_id": r.get("chapter_id", ""),
-                            "content": r.get("content", ""),
-                            "score": round(r.get("score", 0), 2),
-                        })
-                    if results2[0].get("score", 0) > top_score:
-                        result.top_score = results2[0].get("score", 0)
+                if hasattr(self.pdf_index, "hybrid_search"):
+                    results2 = self.pdf_index.hybrid_search(rewritten, top_k=5, pdf_filter=pdf_name)
+                else:
+                    results2 = self.pdf_index.search(rewritten, top_k=5, pdf_filter=pdf_name)
+                by_id = {item.get("id"): item for item in results if item.get("id")}
+                for item in results2:
+                    cid = item.get("id")
+                    if cid and (cid not in by_id or item.get("score", 0) > by_id[cid].get("score", 0)):
+                        by_id[cid] = item
+                results = sorted(by_id.values(), key=lambda item: -item.get("score", 0))[:5]
+
+        result.top_score = results[0].get("score", 0.0)
+        budget = _ContextBudget()
+        lines = [
+            f"【PDF专家】查询: {query}", f"命中数: {len(results)}",
+            f"最高融合分: {result.top_score:.2f}", "",
+        ]
+        for i, item in enumerate(results, 1):
+            title = item.get("title", "未知")
+            ps = item.get("page_start", 0)
+            pe = item.get("page_end", 0)
+            content = budget.take(item.get("content", ""))
+            if not content:
+                continue
+            page_str = f"第{ps}-{pe}页" if ps != pe else f"第{ps}页"
+            lines.append(f"[{i}] {title} ({page_str})\n{content}")
+            result.sources.append({
+                "title": title, "page_start": ps, "page_end": pe,
+                "pdf_name": item.get("pdf_name", pdf_name),
+                "chapter_id": item.get("chapter_id", ""),
+                "content": item.get("content", ""),
+                "score": round(item.get("score", 0), 3),
+                "match_type": item.get("match_type", result.retrieval_mode),
+            })
 
         result.output = "\n".join(lines)
+        result.evidence_count = len(result.sources)
+        result.success = result.evidence_count > 0
+        if not result.success:
+            result.failure_reason = "context_budget_empty"
         return result
 
     def _rewrite_query(self, query: str) -> str:
@@ -404,28 +455,55 @@ class JsonSpecialistAgent:
         """执行JSON检索"""
         result = SpecialistResult(agent="json", query=query)
 
-        # 去冗余词
-        clean_query = self._clean_query(query)
-        results = self.json_index.search(clean_query, top_k=5, chip_filter=chip_name)
+        # 地址/列表/复位值/位域等明确意图优先走确定性查询。
+        results = self.json_index.structured_search(query, chip_filter=chip_name)
+        result.retrieval_mode = "structured" if results else "semantic"
 
         if not results:
-            # 尝试原始query
-            results = self.json_index.search(query, top_k=5, chip_filter=chip_name)
+            clean_query = self._clean_query(query)
+            results = self.json_index.hybrid_search(clean_query, top_k=8, chip_filter=chip_name)
+            if not results and clean_query != query:
+                results = self.json_index.hybrid_search(query, top_k=8, chip_filter=chip_name)
 
         if not results:
             result.output = "【数据专家】未找到相关结构化数据。"
+            result.failure_reason = "no_structured_or_semantic_evidence"
             return result
 
         top_score = results[0].get("score", 0.0)
         result.top_score = top_score
 
-        lines = [f"【数据专家】查询: {query}", f"命中数: {len(results)}", f"最高相关度: {top_score:.2f}", ""]
+        lines = [
+            f"【数据专家】查询: {query}",
+            f"检索方式: {result.retrieval_mode}",
+            f"证据数: {len(results)}",
+            f"最高相关度: {top_score:.2f}", "",
+        ]
+
+        # 列表问题先给出紧凑的完整实体名单，避免被上下文预算截掉。
+        if result.retrieval_mode == "structured":
+            register_groups: Dict[str, List[str]] = {}
+            for item in results:
+                meta = item.get("metadata", {}) or {}
+                if meta.get("chunk_type") == "register" and meta.get("register_name"):
+                    register_groups.setdefault(meta.get("peripheral_name", ""), []).append(meta["register_name"])
+            for peripheral, names in register_groups.items():
+                unique_names = list(dict.fromkeys(names))
+                lines.append(f"{peripheral} 寄存器列表（{len(unique_names)}）: {', '.join(unique_names)}")
+            if register_groups:
+                lines.append("")
+
+        budget = _ContextBudget(total_tokens=2600, per_item_tokens=650)
         for i, r in enumerate(results, 1):
             meta = r.get("metadata", {})
             ctype = meta.get("chunk_type", "")
             periph = meta.get("peripheral_name", "")
             reg = meta.get("register_name", "")
-            content = r.get("content", "")[:300]
+            content = budget.take(r.get("content", ""))
+            if not content:
+                if budget.remaining <= 0:
+                    break  # 预算耗尽，停止
+                continue  # V6.4.3: content 本身为空时跳过该项，继续处理后续
             label = ctype
             if periph:
                 label += f"/{periph}"
@@ -437,10 +515,14 @@ class JsonSpecialistAgent:
                 "peripheral": periph,
                 "register": reg,
                 "content": r.get("content", ""),
-                "score": round(r.get("score", 0), 2),
+                "score": round(r.get("score", 0), 3),
+                "source_file": meta.get("source_file", ""),
+                "match_type": r.get("match_type", result.retrieval_mode),
             })
 
         result.output = "\n".join(lines)
+        result.evidence_count = len(result.sources)  # V6.4.3: 用实际采用的 sources 数，非原始检索结果数
+        result.success = result.evidence_count > 0
         return result
 
     def _clean_query(self, query: str) -> str:
@@ -463,24 +545,6 @@ class PdfKeywordSpecialist:
     3. 返回命中的章节块，按命中关键词数排序
     """
 
-    # 关键词抽取正则（纯字符串规则，无 LLM 调用，速度快）
-    # 注意：Python 3 的 \b 在 Unicode 模式下把中文字符视为单词字符，
-    # 因此 "USART1的CR1" 中 USART1 和 的 之间没有词边界，\b 不生效。
-    # 改用 lookbehind/lookahead：以非 ASCII 字母数字作为边界。
-    # 1. 十六进制地址：0x40010800, 0x4001_0800
-    _RE_HEX_ADDR = re.compile(r'0x[0-9A-Fa-f_]+')
-    # 2. 英文标识符：GPIOA, USART1, CR1, EXTI0, SPI2, TIM3（大写字母开头+可选数字）
-    #    至少2字符，避免误匹配 "a" / "I"
-    #    边界：左边不能是 ASCII 字母数字下划线，右边同理（这样中文字符可作为自然边界）
-    _RE_EN_TOKEN = re.compile(r'(?<![A-Za-z0-9_])[A-Z][A-Z0-9_]{1,20}(?![A-Za-z0-9_])')
-    # 3. 型号名：STM32F103C8T6, GD32F103, CH32V307
-    _RE_CHIP_MODEL = re.compile(r'(?<![A-Za-z0-9_])(?:STM32|GD32|CH32|ESP32|nRF|ATmega|ATSAM)[A-Za-z0-9]*(?![A-Za-z0-9_])')
-    # 4. 寄存器名带通配：GPIOx_CRL, USART_CR1
-    _RE_REG_NAME = re.compile(r'(?<![A-Za-z0-9_])[A-Z][A-Za-z]+_[A-Z0-9]+(?![A-Za-z0-9_])')
-    # 停用词（避免把寄存器类型当关键词）
-    _STOP_TOKENS = {"CR", "GPIO", "USART", "SPI", "I2C", "UART", "TIM", "ADC", "DAC",
-                    "DMA", "RCC", "PWR", "USB", "CAN", "RTC", "EXTI", "FLASH"}
-
     def __init__(self, pdf_index: PdfKnowledgeIndex):
         self.pdf_index = pdf_index
 
@@ -492,11 +556,13 @@ class PdfKeywordSpecialist:
             pdf_name: PDF 名过滤（仅全局库生效）
         """
         result = SpecialistResult(agent="pdf_keyword", query=query)
+        result.retrieval_mode = "keyword"
 
         # 抽取关键词
         keywords = self._extract_keywords(query)
         if not keywords:
             result.output = "【关键词专家】未从查询中抽取出可用关键词。"
+            result.failure_reason = "no_exact_keywords"
             return result
 
         # 调用关键词检索（mode=best：按命中数排序）
@@ -509,6 +575,7 @@ class PdfKeywordSpecialist:
 
         if not hits:
             result.output = f"【关键词专家】关键词 {keywords} 未命中任何章节。"
+            result.failure_reason = "no_keyword_evidence"
             return result
 
         top_score = hits[0].get("score", 0.0)
@@ -521,11 +588,16 @@ class PdfKeywordSpecialist:
             f"最高命中分: {top_score:.2f}",
             "",
         ]
+        budget = _ContextBudget(total_tokens=2600, per_item_tokens=900)
         for i, r in enumerate(hits, 1):
             title = r.get("title", "未知")
             ps = r.get("page_start", 0)
             pe = r.get("page_end", 0)
-            content = r.get("content", "")[:300]
+            content = budget.take(r.get("content", ""))
+            if not content:
+                if budget.remaining <= 0:
+                    break  # 预算耗尽
+                continue  # V6.4.3: content 为空时跳过该项
             hit_kws = r.get("hit_keywords", [])
             hit_count = r.get("hit_count", 0)
             page_str = f"第{ps}-{pe}页" if ps != pe else f"第{ps}页"
@@ -546,6 +618,9 @@ class PdfKeywordSpecialist:
             })
 
         result.output = "\n".join(lines)
+        result.success = bool(result.sources)
+        result.evidence_count = len(result.sources)
+        result.retrieval_mode = "keyword"
         return result
 
     def _extract_keywords(self, query: str) -> List[str]:
@@ -561,44 +636,7 @@ class PdfKeywordSpecialist:
         Returns:
             去重后的关键词列表（按长度降序）
         """
-        if not query:
-            return []
-
-        keywords: List[str] = []
-        # 去重用 set
-        seen = set()
-
-        def _add(kw: str):
-            kw = kw.strip()
-            if not kw or len(kw) < 2:
-                return
-            if kw in seen:
-                return
-            # 过滤纯类型词（如单独的 "GPIO"、"USART"），但保留 "GPIOA"、"USART1"
-            if kw in self._STOP_TOKENS:
-                return
-            seen.add(kw)
-            keywords.append(kw)
-
-        # 1. 十六进制地址
-        for m in self._RE_HEX_ADDR.findall(query):
-            _add(m)
-
-        # 2. 芯片型号
-        for m in self._RE_CHIP_MODEL.findall(query):
-            _add(m)
-
-        # 3. 寄存器名（含下划线，如 GPIOx_CRL、USART_CR1）
-        for m in self._RE_REG_NAME.findall(query):
-            _add(m)
-
-        # 4. 英文标识符（GPIOA, USART1, CR1, EXTI0）
-        for m in self._RE_EN_TOKEN.findall(query):
-            _add(m)
-
-        # 按长度降序（长词优先匹配，避免短词污染）
-        keywords.sort(key=len, reverse=True)
-        return keywords
+        return extract_exact_keywords(query)
 
 
 # ───────────────────────── V6.3: GraphRAG 专家 ─────────────────────────
@@ -620,13 +658,20 @@ class GraphSpecialist:
     - 用户问 "GPIOA 的 CR1 寄存器" → 图里找 GPIOA contains CR1 → 取该关系涉及的 chunk
     """
 
-    def __init__(self, pdf_index: "PdfKnowledgeIndex", chip_name: str = ""):
+    def __init__(
+        self,
+        pdf_index: "PdfKnowledgeIndex",
+        json_index: Optional["JsonKnowledgeIndex"] = None,
+        chip_name: str = "",
+    ):
         self.pdf_index = pdf_index
+        self.json_index = json_index
         self.chip_name = chip_name
 
     def search(self, query: str, pdf_name: str = "") -> SpecialistResult:
         """执行图检索"""
         result = SpecialistResult(agent="graph", query=query)
+        result.retrieval_mode = "graph"
 
         try:
             from .graph_rag import (
@@ -642,6 +687,7 @@ class GraphSpecialist:
         graph = get_graph(self.chip_name)
         if not graph.nodes:
             result.output = "【图谱专家】图谱为空，请先构建知识图谱。"
+            result.failure_reason = "empty_graph"
             return result
 
         # 加载术语对齐表
@@ -666,6 +712,7 @@ class GraphSpecialist:
 
         if not expanded_entities:
             result.output = "【图谱专家】未从查询中抽取到实体。"
+            result.failure_reason = "no_graph_entities"
             return result
 
         # 3. 图遍历找关联 chunk
@@ -675,6 +722,9 @@ class GraphSpecialist:
             node = graph.find_node(ent)
             if node:
                 entity_nodes.append(node)
+            else:
+                # USART/GPIO/TIM 等通称必须展开为所有实例，不只取第一个。
+                entity_nodes.extend(graph.find_nodes_by_prefix(ent))
             chunk_ids = graph.find_chunks_by_entity(ent, max_depth=1)
             all_chunk_ids.extend(chunk_ids)
 
@@ -688,6 +738,7 @@ class GraphSpecialist:
 
         if not uniq_chunk_ids:
             result.output = f"【图谱专家】抽取实体 {expanded_entities} 但图谱中无对应节点。"
+            result.failure_reason = "no_graph_chunks"
             return result
 
         # 4. 从 PDF 索引按 chunk_id 取原文
@@ -711,30 +762,69 @@ class GraphSpecialist:
                 f"[实体{i}] {name} ({ntype}) | 中:{zh_str} | 英:{','.join(en_aliases[:2])} | 涉及{chunk_count}chunk"
             )
 
-        # 取前 5 个 chunk 的内容
+        # 按 chunk_id 分别回查 PDF/JSON 索引，只对真实取到的证据计分。
         lines.append("")
-        for i, cid in enumerate(uniq_chunk_ids[:5], 1):
+        budget = _ContextBudget(total_tokens=2600, per_item_tokens=850)
+        for cid in uniq_chunk_ids:
             chunk = self.pdf_index.get_chunk_by_id(cid)
+            source_type = "pdf"
+            if not chunk and self.json_index is not None:
+                chunk = self.json_index.get_chunk_by_id(cid)
+                source_type = "json"
             if not chunk:
                 continue
-            title = chunk.get("title", "未知")
-            ps = chunk.get("page_start", 0)
-            pe = chunk.get("page_end", 0)
-            content = chunk.get("content", "")[:300]
-            page_str = f"第{ps}-{pe}页" if ps != pe else f"第{ps}页"
-            lines.append(f"[chunk{i}] {title} ({page_str})\n    摘要: {content}")
-            result.sources.append({
-                "title": title,
-                "page_start": ps,
-                "page_end": pe,
-                "pdf_name": chunk.get("pdf_name", pdf_name),
-                "chapter_id": chunk.get("chapter_id", ""),
-                "content": chunk.get("content", ""),
-                "score": 0.8,  # 图谱检索的默认分（高置信）
-                "match_type": "graph",
+            content = budget.take(chunk.get("content", ""))
+            if not content:
+                if budget.remaining <= 0:
+                    break  # 预算耗尽
+                continue  # V6.4.3: content 为空时跳过该项
+            evidence_index = len(result.sources) + 1
+            if source_type == "pdf":
+                title = chunk.get("title", "未知")
+                ps = chunk.get("page_start", 0)
+                pe = chunk.get("page_end", 0)
+                page_str = f"第{ps}-{pe}页" if ps != pe else f"第{ps}页"
+                lines.append(f"[PDF证据{evidence_index}] {title} ({page_str})\n{content}")
+                source = {
+                    "title": title, "page_start": ps, "page_end": pe,
+                    "pdf_name": chunk.get("pdf_name", pdf_name),
+                    "chapter_id": chunk.get("chapter_id", ""),
+                }
+            else:
+                meta = chunk.get("metadata", {}) or {}
+                label = "/".join(filter(None, [
+                    meta.get("chunk_type", ""), meta.get("peripheral_name", ""),
+                    meta.get("register_name", ""),
+                ])) or "JSON"
+                lines.append(f"[JSON证据{evidence_index}] {label}\n{content}")
+                source = {
+                    "type": meta.get("chunk_type", ""),
+                    "peripheral": meta.get("peripheral_name", ""),
+                    "register": meta.get("register_name", ""),
+                    "source_file": meta.get("source_file", ""),
+                }
+            # 精确/别名节点给 0.82，通称展开给 0.72；不再无条件固定高分。
+            exact = any(
+                str(node.get("id", "")).lower() == ent.lower()
+                for node in entity_nodes for ent in expanded_entities
+            )
+            evidence_score = 0.82 if exact else 0.72
+            source.update({
+                "content": chunk.get("content", ""), "score": evidence_score,
+                "match_type": "graph", "source_type": source_type,
             })
+            result.sources.append(source)
+            if len(result.sources) >= 5:
+                break
 
-        result.top_score = 0.8 if uniq_chunk_ids else 0.0
+        result.evidence_count = len(result.sources)
+        result.success = result.evidence_count > 0
+        result.top_score = max((s.get("score", 0.0) for s in result.sources), default=0.0)
+        result.retrieval_mode = "graph"
+        if not result.success:
+            result.failure_reason = "graph_chunks_not_resolvable"
+            result.output = "【图谱专家】图谱命中了实体，但未能从 PDF/JSON 索引回查原文。"
+            return result
         result.output = "\n".join(lines)
         return result
 
@@ -792,10 +882,19 @@ class AnswerVerifier:
         # 2. 逐条验证断言
         sources_text = self._sources_to_text(sources)
         for assertion in assertions:
-            claim = assertion.get("claim", "")
-            if self._verify_claim(claim, sources_text):
-                result.verified_count += 1
-            else:
+            # V6.4.3: 防御 LLM 返回 null 或非 dict（字符串列表等）
+            if not isinstance(assertion, dict):
+                continue
+            claim = assertion.get("claim") or ""
+            if not claim:
+                continue
+            try:
+                if self._verify_claim(claim, sources_text):
+                    result.verified_count += 1
+                else:
+                    result.unverified_count += 1
+            except Exception as e:
+                _get_log().warning("断言验证异常（跳过）: %s, claim=%s", e, claim[:80])
                 result.unverified_count += 1
 
         # 3. 多源交叉验证
@@ -921,9 +1020,13 @@ class AnswerVerifier:
         return " ".join(parts)
 
     def _avg_source_score(self, sources: List[Dict]) -> float:
-        """计算来源平均分"""
-        scores = [s.get("score", 0) for s in sources if s.get("score")]
-        return sum(scores) / len(scores) if scores else 0.5
+        """计算来源平均分
+
+        V6.4.3: 用 is not None 过滤，避免把 score=0 的来源误排除导致平均分虚高；
+        无来源时返回 0.0 而非 0.5，避免检索质量极差时获得中等置信度
+        """
+        scores = [s.get("score", 0) for s in sources if s.get("score") is not None]
+        return sum(scores) / len(scores) if scores else 0.0
 
     def _score_to_level(self, score: float) -> str:
         if score >= 0.75:
@@ -993,7 +1096,9 @@ class MultiAgentRAGEngine:
         pdf_keyword_agent = PdfKeywordSpecialist(self.pdf_index)
         json_agent = JsonSpecialistAgent(self.json_index)
         # V6.3: 图谱专家（chip_name 用于按芯片加载图谱）
-        graph_agent = GraphSpecialist(self.pdf_index, chip_name=chip_name)
+        graph_agent = GraphSpecialist(
+            self.pdf_index, json_index=self.json_index, chip_name=chip_name
+        )
         verifier = AnswerVerifier(llm)
 
         all_sources: List[Dict] = []
@@ -1038,29 +1143,45 @@ class MultiAgentRAGEngine:
                     "agent": task.agent,
                     "query": task.query,
                     "top_score": result.top_score,
+                    "success": result.success,
+                    "evidence_count": result.evidence_count,
+                    "retrieval_mode": result.retrieval_mode,
+                    "failure_reason": result.failure_reason,
                     "output_preview": result.output[:300],
                 })
 
                 # 收集来源
                 for src in result.sources:
-                    if src not in all_sources:
-                        all_sources.append(src)
+                    if src.get("source_type") == "json" or src.get("type"):
+                        source_key = (
+                            "json", src.get("source_file", ""), src.get("type", ""),
+                            src.get("peripheral", ""), src.get("register", ""),
+                        )
+                    else:
+                        source_key = (
+                            "pdf", src.get("pdf_name", ""), src.get("chapter_id", ""),
+                            src.get("page_start", 0), src.get("page_end", 0),
+                        )
+                    existing = next((item for item in all_sources if item.get("_source_key") == source_key), None)
+                    if existing:
+                        existing["score"] = max(existing.get("score", 0), src.get("score", 0))
+                        modes = set(existing.get("match_types", []))
+                        modes.add(src.get("match_type", ""))
+                        existing["match_types"] = sorted(mode for mode in modes if mode)
+                    else:
+                        stored = dict(src)
+                        stored["_source_key"] = source_key
+                        stored["match_types"] = [src.get("match_type", "")] if src.get("match_type") else []
+                        all_sources.append(stored)
 
             # ─── 阶段3: 协调Agent汇总 ───
             yield AgentEvent("thinking", "协调Agent正在汇总结果...")
 
             # 检查是否有足够的信息（关键词命中也算有效来源）
-            has_pdf_result = any(r.agent == "pdf" and r.output for r in specialist_results)
-            has_keyword_result = any(r.agent == "pdf_keyword" and r.output
-                                     and "未命中" not in r.output
-                                     and "未从查询中抽取" not in r.output
-                                     for r in specialist_results)
-            has_json_result = any(r.agent == "json" and r.output for r in specialist_results)
-            has_graph_result = any(r.agent == "graph" and r.output
-                                   and "未从查询中抽取" not in r.output
-                                   and "图谱为空" not in r.output
-                                   and "无对应节点" not in r.output
-                                   for r in specialist_results)
+            has_pdf_result = any(r.agent == "pdf" and r.success for r in specialist_results)
+            has_keyword_result = any(r.agent == "pdf_keyword" and r.success for r in specialist_results)
+            has_json_result = any(r.agent == "json" and r.success for r in specialist_results)
+            has_graph_result = any(r.agent == "graph" and r.success for r in specialist_results)
 
             if not specialist_results or not (has_pdf_result or has_keyword_result
                                               or has_json_result or has_graph_result):
@@ -1095,7 +1216,8 @@ class MultiAgentRAGEngine:
 
             # 推送来源
             for src in all_sources:
-                yield AgentEvent("source", src)
+                public_src = {k: v for k, v in src.items() if not k.startswith("_")}
+                yield AgentEvent("source", public_src)
 
             yield AgentEvent("done", {
                 "iterations": len(sub_tasks),
@@ -1199,7 +1321,7 @@ def create_multi_agent_engine(
         for pdf_path in pdf_paths:
             try:
                 n = pdf_index.build_from_pdf(pdf_path, cache_root=cache_root)
-                pdf_source = "built"
+                pdf_source = "built" if n > 0 and pdf_index.retriever.is_built() else "empty"
                 log.info("[MultiAgent] PDF索引: %s → %d块 (chip=%s)", pdf_path, n, chip_name or "global")
             except Exception as e:
                 log.error("[MultiAgent] PDF索引失败 %s: %s", pdf_path, e, exc_info=True)
@@ -1207,7 +1329,7 @@ def create_multi_agent_engine(
     if json_dir and not json_index.retriever.is_built():
         try:
             n = json_index.build_from_dir(json_dir)
-            json_source = "built"
+            json_source = "built" if n > 0 and json_index.retriever.is_built() else "empty"
             log.info("[MultiAgent] JSON索引: %d块 (chip=%s)", n, chip_name or "global")
         except Exception as e:
             log.error("[MultiAgent] JSON索引失败: %s", e, exc_info=True)
@@ -1328,9 +1450,16 @@ def _try_build_graph(
         except Exception as e:
             log.warning("[GraphRAG] 删除旧图谱失败: %s", e)
 
-    # 创建 LLM 实例（无 api_key 则纯正则模式）
+    # 建库阶段默认不逐 chunk 调用 LLM，避免上千次串行 API 请求。
+    # 如需增强抽取，可用 GRAPH_RAG_LLM_MAX_CHUNKS 设置严格上限。
+    try:
+        max_llm_chunks = max(0, int(os.getenv("GRAPH_RAG_LLM_MAX_CHUNKS", "0")))
+    except ValueError:
+        max_llm_chunks = 0
+
+    # 创建 LLM 实例（无 API Key 的 Ollama 也可通过 base_url 使用）
     llm = None
-    if api_key and llm_model:
+    if max_llm_chunks > 0 and llm_model and (api_key or base_url):
         try:
             llm = create_chat_openai(
                 model=llm_model,
@@ -1343,7 +1472,7 @@ def _try_build_graph(
             log.warning("[GraphRAG] LLM 初始化失败，退化为纯正则模式: %s", e)
             llm = None
     else:
-        log.info("[GraphRAG] 未配置 LLM，使用纯正则模式构建图谱 (chip=%s)", chip_name)
+        log.info("[GraphRAG] LLM 建图未启用，使用纯规则模式 (chip=%s)", chip_name)
 
     # 构建图谱（get_graph 会自动 load 已有的，build_from_chunks 内部也会 load）
     graph = get_graph(chip_name)
@@ -1354,18 +1483,22 @@ def _try_build_graph(
         graph._edge_index = {}
         graph._loaded = True  # 防止 build_from_chunks 内部再次 load 旧文件
 
-    use_llm = llm is not None
-    log.info("[GraphRAG] 开始构建图谱: %d chunks, use_llm=%s (chip=%s)",
-             len(chunks), use_llm, chip_name)
+    use_llm = llm is not None and max_llm_chunks > 0
+    log.info("[GraphRAG] 开始构建图谱: %d chunks, use_llm=%s, llm_limit=%d (chip=%s)",
+             len(chunks), use_llm, max_llm_chunks, chip_name)
 
-    stats = graph.build_from_chunks(chunks, llm=llm, use_llm=use_llm)
+    stats = graph.build_from_chunks(
+        chunks, llm=llm, use_llm=use_llm, max_llm_chunks=max_llm_chunks
+    )
     log.info("[GraphRAG] 构建完成: %d 节点, %d 边, 处理 %d chunks (chip=%s)",
              stats.get("nodes", 0), stats.get("edges", 0),
              stats.get("chunks_processed", 0), chip_name)
 
     # LLM 补充未知术语对（持久化到 term_align.json）
-    if llm is not None:
+    if llm is not None and max_llm_chunks > 0:
         try:
-            augment_term_align_with_llm(chip_name, chunks, llm, max_chunks=30)
+            augment_term_align_with_llm(
+                chip_name, chunks, llm, max_chunks=min(12, max_llm_chunks)
+            )
         except Exception as e:
             log.warning("[GraphRAG] 术语表 LLM 补充失败: %s", e)

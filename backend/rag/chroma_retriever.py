@@ -20,6 +20,8 @@ import time
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
+from runtime_utils import auto_torch_device
+
 # 日志（懒导入）
 _log = None
 def _get_log():
@@ -53,7 +55,9 @@ _MODEL_DIMENSIONS = {
     "BAAI/bge-m3": 1024,
     "BAAI/bge-small-zh-v1.5": 512,
     "BAAI/bge-large-zh-v1.5": 1024,
+    "BAAI/bge-large-en-v1.5": 1024,
     "BAAI/bge-base-en-v1.5": 768,
+    "Pro/BAAI/bge-m3": 1024,  # 硅基流动 Pro 加速版
     "text-embedding-3-small": 1536,
     "text-embedding-3-large": 3072,
     "text-embedding-v3": 1024,  # 通义千问
@@ -96,17 +100,6 @@ def _get_model_dimension(model_name: str) -> int:
     return _MODEL_DIMENSIONS.get(model_name, 0)
 
 
-def _auto_device() -> str:
-    """自动检测设备：有 CUDA 用 CUDA，否则 CPU"""
-    try:
-        import torch
-        if torch.cuda.is_available():
-            return "cuda"
-    except ImportError:
-        pass
-    return "cpu"
-
-
 # 延迟导入 chromadb
 _CHROMA_AVAILABLE = False
 _chromadb = None
@@ -136,7 +129,7 @@ class LocalBgeEmbeddingFunction:
     def __init__(self, model_path: str, device: str = "", model_name: str = ""):
         self.model_path = model_path
         self.model_name = model_name or model_path
-        self.device = device or _auto_device()
+        self.device = device or auto_torch_device()
         self._model = None
 
     def _get_model(self):
@@ -186,7 +179,7 @@ class LocalBgeEmbeddingFunction:
         """从配置重建嵌入函数（chromadb 持久化加载时调用）"""
         return LocalBgeEmbeddingFunction(
             model_path=config.get("model_path", _resolve_model_path(DEFAULT_MODEL)),
-            device=config.get("device", _auto_device()),
+            device=config.get("device", auto_torch_device()),
             model_name=config.get("model_name", ""),
         )
 
@@ -412,7 +405,7 @@ class ChromaRetriever:
         self.collection_name = collection_name
         self.model_name = model_name
         self.chip_name = chip_name
-        self.device = device or _auto_device()
+        self.device = device or auto_torch_device()
 
         # db_dir 优先级：显式传入 > 按芯片分库 > 全局默认
         if db_dir:
@@ -427,6 +420,7 @@ class ChromaRetriever:
         self._collection = None
         self._ef = None
         self._built = False
+        self._build_in_progress = False
         # 内存中保留一份文档列表，兼容旧接口（documents 属性、get_stats）
         self._documents: List[Dict[str, Any]] = []
 
@@ -479,6 +473,7 @@ class ChromaRetriever:
     def _get_collection(self):
         if self._collection is None:
             client = self._get_client()
+            self._recover_incomplete_build(client)
             ef = self._get_embedding_function()
             self._collection = client.get_or_create_collection(
                 name=self.collection_name,
@@ -488,6 +483,23 @@ class ChromaRetriever:
             # V6.4: 检测维度不匹配（切换嵌入模型后旧向量库无法复用）
             self._check_dimension_compatibility()
         return self._collection
+
+    @property
+    def _build_marker(self) -> Path:
+        return Path(self.db_dir) / f".{self.collection_name}.building"
+
+    def _recover_incomplete_build(self, client) -> None:
+        """发现上次全量构建被中断时，删除不可用的部分 collection。"""
+        if self._build_in_progress or not self._build_marker.exists():
+            return
+        try:
+            client.delete_collection(self.collection_name)
+        except Exception:
+            pass
+        self._build_marker.unlink(missing_ok=True)
+        self._documents = []
+        self._built = False
+        _get_log().warning("已清理上次中断产生的部分 collection=%s", self.collection_name)
 
     def _check_dimension_compatibility(self) -> None:
         """检测现有向量与当前嵌入模型的维度是否匹配
@@ -682,6 +694,9 @@ class ChromaRetriever:
             self._built = True
             return True
 
+        self._build_marker.parent.mkdir(parents=True, exist_ok=True)
+        self._build_marker.write_text("building", encoding="utf-8")
+        self._build_in_progress = True
         try:
             # 清空原 collection（删除后重建，避免重复 id 冲突）
             client = self._get_client()
@@ -748,11 +763,15 @@ class ChromaRetriever:
 
             self._documents = uniq_chunks
             self._built = True
+            self._build_marker.unlink(missing_ok=True)
             return True
 
         except Exception as e:
             _get_log().error("ChromaDB 构建索引失败: %s", e, exc_info=True)
+            self._build_marker.unlink(missing_ok=True)
             return False
+        finally:
+            self._build_in_progress = False
 
     def _sanitize_metadata(self, meta: Dict[str, Any]) -> Dict[str, Any]:
         """清理 metadata：chromadb 只支持 str/int/float/bool，不支持 None 和嵌套"""
@@ -803,8 +822,8 @@ class ChromaRetriever:
                 # 仅全局共享库才需要 chip_filter 做软隔离
                 where = {
                     "$or": [
-                        {"chip_name": {"$contains": chip_filter}},
-                        {"pdf_name": {"$contains": chip_filter}},
+                        {"chip_name": {"$eq": chip_filter}},
+                        {"pdf_name": {"$eq": chip_filter}},
                     ]
                 }
 
@@ -951,6 +970,46 @@ class ChromaRetriever:
         self._reset_collection(reason="add_chunks failed, soft recovery exhausted")
         return self._add_chunks_once(chunks, batch_size)
 
+    def replace_source_chunks(
+        self,
+        source_file: str,
+        chunks: List[Dict[str, Any]],
+        batch_size: int = 64,
+    ) -> bool:
+        """替换一个来源的全部块，同时保留 collection 中其他 PDF/JSON。"""
+        try:
+            collection = self._get_collection()
+            existing = collection.get(
+                where={"source_file": source_file},
+                include=["metadatas"],
+            )
+            old_ids = set(existing.get("ids", []) or [])
+        except Exception as exc:
+            _get_log().error("读取来源旧块失败 source_file=%s: %s", source_file, exc)
+            return False
+
+        if chunks and not self.add_chunks(chunks, batch_size=batch_size):
+            return False
+
+        new_ids = {chunk.get("id", "") for chunk in chunks if chunk.get("id")}
+        stale_ids = sorted(old_ids - new_ids)
+        try:
+            if stale_ids:
+                collection = self._get_collection()
+                collection.delete(ids=stale_ids)
+                _get_log().info(
+                    "已删除来源 %s 的 %d 个过期块", source_file, len(stale_ids)
+                )
+            self._documents = [
+                doc for doc in self._documents
+                if doc.get("id") not in stale_ids
+            ]
+            self._built = True
+            return True
+        except Exception as exc:
+            _get_log().error("删除来源过期块失败 source_file=%s: %s", source_file, exc)
+            return False
+
     def _add_chunks_once(self, chunks: List[Dict[str, Any]], batch_size: int = 64) -> bool:
         """add_chunks 的单次实现（不含 HNSW 自动恢复）"""
         try:
@@ -983,10 +1042,14 @@ class ChromaRetriever:
             _get_log().info("ChromaDB 增量写入 %d 文档 → collection=%s（去重前 %d）",
                             total, self.collection_name, len(chunks))
 
-            # 累加到内存文档列表
-            existing_ids = {d.get("id") for d in self._documents}
-            for c in chunks:
-                if c.get("id") not in existing_ids:
+            # ChromaDB upsert 会覆盖同 ID 文档，内存镜像也必须替换，
+            # 否则关键词检索、图谱构建和统计会继续使用旧内容。
+            positions = {d.get("id"): i for i, d in enumerate(self._documents)}
+            for cid, c in seen.items():
+                if cid in positions:
+                    self._documents[positions[cid]] = c
+                else:
+                    positions[cid] = len(self._documents)
                     self._documents.append(c)
             self._built = True
             return True
@@ -1057,6 +1120,8 @@ class ChromaRetriever:
             _get_log().info("从 ChromaDB 加载 collection=%s, %d 文档",
                             self.collection_name, count)
             return True
+        self._documents = []
+        self._built = False
         return False
 
 

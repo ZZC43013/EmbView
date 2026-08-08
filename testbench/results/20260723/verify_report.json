@@ -1,0 +1,556 @@
+{
+  "timestamp": "2026-07-23T22:07:37.632537",
+  "project_root": "D:\\桌面\\嵌入式可视化工具",
+  "chip_name": "STM32F103xx",
+  "summary": {
+    "A: SVD Converter": {
+      "PASS": 22,
+      "FAIL": 1,
+      "SKIP": 0,
+      "INFO": 0,
+      "WARN": 0
+    },
+    "B: Entity Extraction": {
+      "PASS": 15,
+      "FAIL": 0,
+      "SKIP": 0,
+      "INFO": 0,
+      "WARN": 0
+    },
+    "C: PDF Parsing": {
+      "PASS": 9,
+      "FAIL": 0,
+      "SKIP": 0,
+      "INFO": 1,
+      "WARN": 0
+    },
+    "D: GraphRAG": {
+      "PASS": 8,
+      "FAIL": 0,
+      "SKIP": 0,
+      "INFO": 1,
+      "WARN": 0
+    },
+    "E: Relation Inference": {
+      "PASS": 13,
+      "FAIL": 0,
+      "SKIP": 0,
+      "INFO": 1,
+      "WARN": 0
+    },
+    "F: Retrieval": {
+      "PASS": 0,
+      "FAIL": 0,
+      "SKIP": 0,
+      "INFO": 1,
+      "WARN": 6
+    },
+    "G: Embedding Quality": {
+      "PASS": 3,
+      "FAIL": 0,
+      "SKIP": 0,
+      "INFO": 1,
+      "WARN": 1
+    }
+  },
+  "tests": [
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "get_base_periph_name('GPIOA')",
+      "detail": "=GPIO"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "get_base_periph_name('USART1')",
+      "detail": "=USART"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "get_base_periph_name('TIM2')",
+      "detail": "=TIM"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "get_base_periph_name('CRC')",
+      "detail": "=CRC"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "get_base_periph_name('DAC')",
+      "detail": "=DAC"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "get_base_periph_name('')",
+      "detail": "="
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "get_group_from_name('GPIOA')",
+      "detail": "=GPIO"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "get_group_from_name('USART1')",
+      "detail": "=UART"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "get_group_from_name('TIM2')",
+      "detail": "=Timer"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "get_group_from_name('ADC1')",
+      "detail": "=Analog"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "get_group_from_name('DMA1')",
+      "detail": "=DMA"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "get_group_from_name('I2C1')",
+      "detail": "=I2C"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "get_group_from_name('SPI1')",
+      "detail": "=SPI"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "get_group_from_name('RCC')",
+      "detail": "=System"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "get_group_from_name('CRC')",
+      "detail": "=System"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "get_group_from_name('USB')",
+      "detail": "=USB"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "hex_to_int('0x40010800')",
+      "detail": "=1073809408"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "hex_to_int('1234')",
+      "detail": "=1234"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "FAIL",
+      "test_name": "hex_to_int('0xGG')",
+      "detail": "invalid literal for int() with base 16: '0xGG'"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "hex_to_int('')",
+      "detail": "=None"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "parse_bit_range('[31:0]')",
+      "detail": "=(0, 32)"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "parse_bit_range('[7:0]')",
+      "detail": "=(0, 8)"
+    },
+    {
+      "module": "A: SVD Converter",
+      "status": "PASS",
+      "test_name": "parse_bit_range('[0:0]')",
+      "detail": "=(0, 1)"
+    },
+    {
+      "module": "B: Entity Extraction",
+      "status": "PASS",
+      "test_name": "extract_entities case 1 (English peripheral)",
+      "detail": "found: ['USART1']"
+    },
+    {
+      "module": "B: Entity Extraction",
+      "status": "PASS",
+      "test_name": "extract_entities case 2 (Chinese context with peripheral)",
+      "detail": "found: ['GPIOA']"
+    },
+    {
+      "module": "B: Entity Extraction",
+      "status": "PASS",
+      "test_name": "extract_entities case 3 (Numeric suffix peripherals)",
+      "detail": "found: ['TIM2', 'TIM3']"
+    },
+    {
+      "module": "B: Entity Extraction",
+      "status": "PASS",
+      "test_name": "extract_entities case 4 (Letter suffix peripherals)",
+      "detail": "found: ['GPIOA', 'GPIOB', 'GPIOC', 'GPIO']"
+    },
+    {
+      "module": "B: Entity Extraction",
+      "status": "PASS",
+      "test_name": "extract_entities case 5 (Mixed peripherals)",
+      "detail": "found: ['RCC', 'USART1', 'GPIOA']"
+    },
+    {
+      "module": "B: Entity Extraction",
+      "status": "PASS",
+      "test_name": "extract_entities case 6 (No peripheral text)",
+      "detail": "no entities (expected)"
+    },
+    {
+      "module": "B: Entity Extraction",
+      "status": "PASS",
+      "test_name": "extract_entities case 7 (Address recognition)",
+      "detail": "found: ['GPIOA', '0x40010800']"
+    },
+    {
+      "module": "B: Entity Extraction",
+      "status": "PASS",
+      "test_name": "extract_entities case 8 (Register recognition)",
+      "detail": "found: ['USART', 'CR1']"
+    },
+    {
+      "module": "B: Entity Extraction",
+      "status": "PASS",
+      "test_name": "extract_entities case 9 (ADC + DMA mixed)",
+      "detail": "found: ['DMA1']"
+    },
+    {
+      "module": "B: Entity Extraction",
+      "status": "PASS",
+      "test_name": "extract_entities case 10 (SPI + GPIO mixed)",
+      "detail": "found: ['SPI1', 'GPIOA']"
+    },
+    {
+      "module": "B: Entity Extraction",
+      "status": "PASS",
+      "test_name": "CN_TO_EN['通用输入输出']",
+      "detail": "= GPIO"
+    },
+    {
+      "module": "B: Entity Extraction",
+      "status": "PASS",
+      "test_name": "CN_TO_EN['串口']",
+      "detail": "= USART"
+    },
+    {
+      "module": "B: Entity Extraction",
+      "status": "PASS",
+      "test_name": "CN_TO_EN['定时器']",
+      "detail": "= TIM"
+    },
+    {
+      "module": "B: Entity Extraction",
+      "status": "PASS",
+      "test_name": "CN_TO_EN['模数转换器']",
+      "detail": "= ADC"
+    },
+    {
+      "module": "B: Entity Extraction",
+      "status": "PASS",
+      "test_name": "CN_TO_EN['基地址']",
+      "detail": "= base address"
+    },
+    {
+      "module": "C: PDF Parsing",
+      "status": "INFO",
+      "test_name": "PDF file",
+      "detail": "D:\\桌面\\嵌入式可视化工具\\data\\chips\\STM32F103xx\\rm.pdf"
+    },
+    {
+      "module": "C: PDF Parsing",
+      "status": "PASS",
+      "test_name": "total_pages",
+      "detail": "1136"
+    },
+    {
+      "module": "C: PDF Parsing",
+      "status": "PASS",
+      "test_name": "text_blocks",
+      "detail": "107445"
+    },
+    {
+      "module": "C: PDF Parsing",
+      "status": "PASS",
+      "test_name": "chapters",
+      "detail": "33 (root level)"
+    },
+    {
+      "module": "C: PDF Parsing",
+      "status": "PASS",
+      "test_name": "flat_chapter_count",
+      "detail": "1628"
+    },
+    {
+      "module": "C: PDF Parsing",
+      "status": "PASS",
+      "test_name": "first_chapter_title",
+      "detail": "文档前置内容"
+    },
+    {
+      "module": "C: PDF Parsing",
+      "status": "PASS",
+      "test_name": "chapter_content_non_empty",
+      "detail": "verified"
+    },
+    {
+      "module": "C: PDF Parsing",
+      "status": "PASS",
+      "test_name": "header_footer_cleaned",
+      "detail": "edge blocks in first 100: 0"
+    },
+    {
+      "module": "C: PDF Parsing",
+      "status": "PASS",
+      "test_name": "ocr_status",
+      "detail": "parse_status=success"
+    },
+    {
+      "module": "C: PDF Parsing",
+      "status": "PASS",
+      "test_name": "structured_flat_sections",
+      "detail": "0"
+    },
+    {
+      "module": "D: GraphRAG",
+      "status": "INFO",
+      "test_name": "graph file",
+      "detail": "D:\\桌面\\嵌入式可视化工具\\data\\chips\\STM32F103xx\\graph.json"
+    },
+    {
+      "module": "D: GraphRAG",
+      "status": "PASS",
+      "test_name": "node_count",
+      "detail": "387"
+    },
+    {
+      "module": "D: GraphRAG",
+      "status": "PASS",
+      "test_name": "edge_count",
+      "detail": "343"
+    },
+    {
+      "module": "D: GraphRAG",
+      "status": "PASS",
+      "test_name": "peripheral_nodes",
+      "detail": "91"
+    },
+    {
+      "module": "D: GraphRAG",
+      "status": "PASS",
+      "test_name": "register_nodes",
+      "detail": "27"
+    },
+    {
+      "module": "D: GraphRAG",
+      "status": "PASS",
+      "test_name": "find_node('GPIOA')",
+      "detail": "found, type=peripheral"
+    },
+    {
+      "module": "D: GraphRAG",
+      "status": "PASS",
+      "test_name": "find_node('USART1')",
+      "detail": "found, type=peripheral"
+    },
+    {
+      "module": "D: GraphRAG",
+      "status": "PASS",
+      "test_name": "find_nodes_by_prefix('USART')",
+      "detail": "found 5: ['USART1', 'USART3', 'USART2', 'USART5', 'USART4']"
+    },
+    {
+      "module": "D: GraphRAG",
+      "status": "PASS",
+      "test_name": "find_chunks_by_entity('GPIOA')",
+      "detail": "found 51 chunks"
+    },
+    {
+      "module": "E: Relation Inference",
+      "status": "PASS",
+      "test_name": "infer_bus_from_address(0x40000000)",
+      "detail": "=APB1 (APB)"
+    },
+    {
+      "module": "E: Relation Inference",
+      "status": "PASS",
+      "test_name": "infer_bus_from_address(0x40010000)",
+      "detail": "=APB2 (APB)"
+    },
+    {
+      "module": "E: Relation Inference",
+      "status": "PASS",
+      "test_name": "infer_bus_from_address(0x40018000)",
+      "detail": "=AHB (AHB)"
+    },
+    {
+      "module": "E: Relation Inference",
+      "status": "PASS",
+      "test_name": "infer_bus_from_address(0x40020000)",
+      "detail": "=AHB (AHB)"
+    },
+    {
+      "module": "E: Relation Inference",
+      "status": "PASS",
+      "test_name": "infer_bus_from_address(0x60000000)",
+      "detail": "=FSMC (AHB)"
+    },
+    {
+      "module": "E: Relation Inference",
+      "status": "PASS",
+      "test_name": "infer_bus_from_address(0xE0000000)",
+      "detail": "=Cortex-M (Core)"
+    },
+    {
+      "module": "E: Relation Inference",
+      "status": "PASS",
+      "test_name": "infer_bus_from_address(0x40004000)",
+      "detail": "=APB1 (APB)"
+    },
+    {
+      "module": "E: Relation Inference",
+      "status": "PASS",
+      "test_name": "infer_bus_from_address(0x40013800)",
+      "detail": "=APB2 (APB)"
+    },
+    {
+      "module": "E: Relation Inference",
+      "status": "PASS",
+      "test_name": "_deduplicate_relations",
+      "detail": "input=4, output=2"
+    },
+    {
+      "module": "E: Relation Inference",
+      "status": "INFO",
+      "test_name": "svd_json",
+      "detail": "registers_svd.json"
+    },
+    {
+      "module": "E: Relation Inference",
+      "status": "PASS",
+      "test_name": "total_relations",
+      "detail": "65"
+    },
+    {
+      "module": "E: Relation Inference",
+      "status": "PASS",
+      "test_name": "bus_topology_count",
+      "detail": "5"
+    },
+    {
+      "module": "E: Relation Inference",
+      "status": "PASS",
+      "test_name": "shared_interrupt_relations",
+      "detail": "7"
+    },
+    {
+      "module": "E: Relation Inference",
+      "status": "PASS",
+      "test_name": "instance_relations",
+      "detail": "58"
+    },
+    {
+      "module": "F: Retrieval",
+      "status": "INFO",
+      "test_name": "vectors_dir",
+      "detail": "D:\\桌面\\嵌入式可视化工具\\data\\chips\\STM32F103xx\\vectors"
+    },
+    {
+      "module": "F: Retrieval",
+      "status": "WARN",
+      "test_name": "load retriever",
+      "detail": "load returned False, trying search anyway"
+    },
+    {
+      "module": "F: Retrieval",
+      "status": "WARN",
+      "test_name": "query 1: GPIOA 基地址",
+      "detail": "no results"
+    },
+    {
+      "module": "F: Retrieval",
+      "status": "WARN",
+      "test_name": "query 2: USART 波特率配置",
+      "detail": "no results"
+    },
+    {
+      "module": "F: Retrieval",
+      "status": "WARN",
+      "test_name": "query 3: 定时器中断使能",
+      "detail": "no results"
+    },
+    {
+      "module": "F: Retrieval",
+      "status": "WARN",
+      "test_name": "query 4: ADC 采样时间",
+      "detail": "no results"
+    },
+    {
+      "module": "F: Retrieval",
+      "status": "WARN",
+      "test_name": "query 5: DMA 通道优先级",
+      "detail": "no results"
+    },
+    {
+      "module": "G: Embedding Quality",
+      "status": "INFO",
+      "test_name": "bge-m3 model",
+      "detail": "local: D:\\桌面\\嵌入式可视化工具\\backend\\hf_models\\bge-m3"
+    },
+    {
+      "module": "G: Embedding Quality",
+      "status": "PASS",
+      "test_name": "embedding sim: similar pair",
+      "detail": "score=0.9312 (threshold=0.6)"
+    },
+    {
+      "module": "G: Embedding Quality",
+      "status": "WARN",
+      "test_name": "embedding dissimilar pair",
+      "detail": "score=0.5909 (threshold=0.5)"
+    },
+    {
+      "module": "G: Embedding Quality",
+      "status": "PASS",
+      "test_name": "embedding cross-lingual pair",
+      "detail": "score=0.7821 (threshold=0.5)"
+    },
+    {
+      "module": "G: Embedding Quality",
+      "status": "PASS",
+      "test_name": "embedding family similarity",
+      "detail": "USART1-USART2=0.8414 > USART1-SPI1=0.7072"
+    }
+  ]
+}

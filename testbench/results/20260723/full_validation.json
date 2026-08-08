@@ -1,0 +1,376 @@
+{
+  "timestamp": "2026-07-23T22:31:56.298653",
+  "total": 46,
+  "passed": 43,
+  "failed": 0,
+  "skipped": 0,
+  "tests": [
+    {
+      "name": "svd_converter.import",
+      "status": "PASS",
+      "message": "Module imported successfully"
+    },
+    {
+      "name": "svd_converter.get_base_periph_name",
+      "status": "PASS",
+      "message": "10/10 cases passed",
+      "details": {
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "name": "svd_converter.get_group_from_name",
+      "status": "PASS",
+      "message": "10/10 cases passed",
+      "details": {
+        "passed": 10,
+        "total": 10
+      }
+    },
+    {
+      "name": "svd_converter.hex_to_int",
+      "status": "PASS",
+      "message": "6/6 cases passed",
+      "details": {
+        "passed": 6,
+        "total": 6
+      }
+    },
+    {
+      "name": "svd_converter.parse_bit_range",
+      "status": "PASS",
+      "message": "6/6 cases passed",
+      "details": {
+        "passed": 6,
+        "total": 6
+      }
+    },
+    {
+      "name": "svd_converter.parse_svd_xml",
+      "status": "PASS",
+      "message": "Parsed device=STM32F103, peripherals=1",
+      "details": {
+        "device_name": "STM32F103",
+        "peripheral_count": 1
+      }
+    },
+    {
+      "name": "svd_json_schema.import",
+      "status": "PASS",
+      "message": "Module imported successfully"
+    },
+    {
+      "name": "svd_json_schema.Description.from_text",
+      "status": "PASS",
+      "message": "6/6 cases passed",
+      "details": {
+        "passed": 6,
+        "total": 6
+      }
+    },
+    {
+      "name": "svd_json_schema.SvdJsonDocument",
+      "status": "PASS",
+      "message": "to_json/from_json roundtrip successful",
+      "details": {
+        "device_name": "TestDevice",
+        "peripherals": 1
+      }
+    },
+    {
+      "name": "graph_rag.import",
+      "status": "PASS",
+      "message": "Module imported successfully"
+    },
+    {
+      "name": "graph_rag.extract_entities_from_text",
+      "status": "PASS",
+      "message": "Found 3 peripherals, 2 registers, 1 addresses",
+      "details": {
+        "peripherals": [
+          "USART1",
+          "GPIOA",
+          "SPI1"
+        ],
+        "registers": [
+          "CR1",
+          "CR2"
+        ],
+        "addresses": [
+          "0x40013800"
+        ]
+      }
+    },
+    {
+      "name": "graph_rag.extract_entities_from_query",
+      "status": "PASS",
+      "message": "Extracted 1 entities: ['CR1']",
+      "details": {
+        "entities": [
+          "CR1"
+        ]
+      }
+    },
+    {
+      "name": "rag_common.import",
+      "status": "PASS",
+      "message": "Module imported successfully"
+    },
+    {
+      "name": "rag_common.CN_TO_EN",
+      "status": "PASS",
+      "message": "Term alignment dictionary has 99 entries",
+      "details": {
+        "count": 99
+      }
+    },
+    {
+      "name": "rag_common.rewrite_query_cn_to_en",
+      "status": "PASS",
+      "message": "3/3 cases passed",
+      "details": {
+        "passed": 3,
+        "total": 3
+      }
+    },
+    {
+      "name": "rag_common.clean_stop_words",
+      "status": "PASS",
+      "message": "3/3 cases passed",
+      "details": {
+        "passed": 3,
+        "total": 3
+      }
+    },
+    {
+      "name": "rag_common.parse_json_robust",
+      "status": "PASS",
+      "message": "4/4 cases passed",
+      "details": {
+        "passed": 4,
+        "total": 4
+      }
+    },
+    {
+      "name": "chroma_retriever.import",
+      "status": "PASS",
+      "message": "Module imported successfully"
+    },
+    {
+      "name": "chroma_retriever.chroma_available",
+      "status": "PASS",
+      "message": "chromadb is available"
+    },
+    {
+      "name": "chroma_retriever.vector_store_exists",
+      "status": "PASS",
+      "message": "Vector store found at D:\\桌面\\嵌入式可视化工具\\data\\chips\\STM32F103xx\\vectors"
+    },
+    {
+      "name": "chroma_retriever.instance_create",
+      "status": "PASS",
+      "message": "ChromaRetriever instance created successfully"
+    },
+    {
+      "name": "svd_relation_agent.import",
+      "status": "PASS",
+      "message": "Module imported successfully"
+    },
+    {
+      "name": "svd_relation_agent.infer_bus_from_address",
+      "status": "PASS",
+      "message": "5/5 cases passed",
+      "details": {
+        "passed": 5,
+        "total": 5
+      }
+    },
+    {
+      "name": "svd_relation_agent.instance_create",
+      "status": "PASS",
+      "message": "Agent instance created (no-LLM mode)"
+    },
+    {
+      "name": "svd_relation_agent._infer_bus_topology",
+      "status": "PASS",
+      "message": "Inferred 2 buses: ['APB1', 'APB2']",
+      "details": {
+        "bus_count": 2,
+        "buses": [
+          "APB1",
+          "APB2"
+        ]
+      }
+    },
+    {
+      "name": "svd_relation_agent._infer_basic_relations",
+      "status": "PASS",
+      "message": "Inferred 4 relations (4 similar_function)",
+      "details": {
+        "total_relations": 4,
+        "similar_function": 4
+      }
+    },
+    {
+      "name": "svd_relation_agent._deduplicate_relations",
+      "status": "PASS",
+      "message": "Deduplicated 3 -> 2",
+      "details": {
+        "before": 3,
+        "after": 2
+      }
+    },
+    {
+      "name": "pdf_parser.rm_pdf_exists",
+      "status": "PASS",
+      "message": "rm.pdf found: D:\\桌面\\嵌入式可视化工具\\data\\chips\\STM32F103xx\\rm.pdf"
+    },
+    {
+      "name": "pdf_parser.import",
+      "status": "PASS",
+      "message": "Module imported successfully"
+    },
+    {
+      "name": "pdf_parser.parser_create",
+      "status": "PASS",
+      "message": "PDF loaded: 1136 pages",
+      "details": {
+        "total_pages": 1136
+      }
+    },
+    {
+      "name": "pdf_parser.parse_text_blocks",
+      "status": "PASS",
+      "message": "Extracted 107445 text blocks",
+      "details": {
+        "block_count": 107445
+      }
+    },
+    {
+      "name": "pdf_parser.chapter_tree",
+      "status": "PASS",
+      "message": "Extracted 1628 chapters",
+      "details": {
+        "chapter_count": 1628,
+        "first_5": [
+          "文档前置内容",
+          "1 Overview of the manual",
+          "Table 1. Sections related to each STM32F10xxx product",
+          "Table 2. Sections related to each peripheral",
+          "2 Documentation conventions"
+        ]
+      }
+    },
+    {
+      "name": "structured_pdf.import",
+      "status": "PASS",
+      "message": "Module imported successfully"
+    },
+    {
+      "name": "structured_pdf.parse_to_structured",
+      "status": "PASS",
+      "message": "Parsed 1628 chapters, 1136 pages",
+      "details": {
+        "chapter_count": 1628,
+        "total_pages": 1136,
+        "has_y_bounds": true
+      }
+    },
+    {
+      "name": "structured_pdf.cache",
+      "status": "PASS",
+      "message": "Cache files generated: 2 files",
+      "details": {
+        "cache_file_count": 2
+      }
+    },
+    {
+      "name": "pdf_to_svd_json.import",
+      "status": "PASS",
+      "message": "Module imported successfully"
+    },
+    {
+      "name": "pdf_to_svd_json.instance_create",
+      "status": "PASS",
+      "message": "Extractor created in no-LLM mode"
+    },
+    {
+      "name": "pdf_to_svd_json._detect_family",
+      "status": "PASS",
+      "message": "Detected family: STM32F1"
+    },
+    {
+      "name": "pdf_to_svd_json._get_group_name",
+      "status": "PASS",
+      "message": "USART1 -> UART"
+    },
+    {
+      "name": "pdf_to_svd_json._parse_hex_value",
+      "status": "PASS",
+      "message": "0x40010800 -> 1073809408"
+    },
+    {
+      "name": "pdf_to_svd_json._split_zh_en",
+      "status": "PASS",
+      "message": "en='USART...', zh='通用同步异步收发器...'"
+    },
+    {
+      "name": "data_quality.sample_exists",
+      "status": "PASS",
+      "message": "Sample file found: STM32F407.svd.json"
+    },
+    {
+      "name": "data_quality.load_sample",
+      "status": "PASS",
+      "message": "Loaded: STM32F407, 91 peripherals",
+      "details": {
+        "device_name": "STM32F407",
+        "peripheral_count": 91
+      }
+    },
+    {
+      "name": "data_quality.spurious_peripheral_detection",
+      "status": "INFO",
+      "message": "2 potential spurious peripherals: ['I2S2ext', 'I2S3ext']",
+      "details": {
+        "spurious_count": 2,
+        "spurious": [
+          "I2S2ext",
+          "I2S3ext"
+        ]
+      }
+    },
+    {
+      "name": "data_quality.integrity_check",
+      "status": "INFO",
+      "message": "33 integrity issues found",
+      "details": {
+        "issue_count": 33,
+        "issues": [
+          "DMA1: no registers",
+          "GPIOH: no registers",
+          "GPIOG: no registers",
+          "GPIOF: no registers",
+          "GPIOE: no registers",
+          "GPIOD: no registers",
+          "GPIOC: no registers",
+          "GPIOJ: no registers",
+          "GPIOK: no registers",
+          "SPI2: no registers"
+        ]
+      }
+    },
+    {
+      "name": "data_quality.content_summary",
+      "status": "INFO",
+      "message": "Total: 1073 registers, 7525 fields, 38 groups",
+      "details": {
+        "registers": 1073,
+        "fields": 7525,
+        "groups": 38
+      }
+    }
+  ],
+  "elapsed_seconds": 213.2301983833313
+}

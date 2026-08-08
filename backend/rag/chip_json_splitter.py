@@ -56,6 +56,8 @@ class ChunkMetadata:
     page_start: int = 0
     page_end: int = 0
     chapter_level: str = ""
+    chunk_index: int = 0
+    chunk_count: int = 0
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -73,6 +75,8 @@ class ChunkMetadata:
             "page_start": self.page_start,
             "page_end": self.page_end,
             "chapter_level": self.chapter_level,
+            "chunk_index": self.chunk_index,
+            "chunk_count": self.chunk_count,
         }
 
 
@@ -290,7 +294,8 @@ class ChipJsonSplitter:
         if fields:
             parts.append("")
             parts.append("位域：")
-            for field in fields[:5]:
+            # 结构化查询需要完整位域，不在入库阶段丢弃第 6 个以后的字段。
+            for field in fields:
                 field_name = field.get("name", "")
                 bit_offset = field.get("bit_offset", 0)
                 bit_width = field.get("bit_width", 1)
@@ -298,9 +303,6 @@ class ChipJsonSplitter:
                 parts.append(
                     f"  - {field_name} [{bit_offset}:{bit_offset + bit_width - 1}] ({field_access})"
                 )
-            if len(fields) > 5:
-                parts.append(f"  ... 还有 {len(fields) - 5} 个位域")
-
         content = "\n".join(p for p in parts if p)
 
         return DocumentChunk(

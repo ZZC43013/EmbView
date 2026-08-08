@@ -14,7 +14,7 @@ import json
 import time
 import hashlib
 import threading
-from typing import Dict, Any, Optional, Callable, List
+from typing import Dict, Any, Optional, List
 from dataclasses import dataclass, field
 from pathlib import Path
 

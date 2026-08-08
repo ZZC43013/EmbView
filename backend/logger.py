@@ -26,7 +26,6 @@ from __future__ import annotations
 import logging
 import sys
 from logging.handlers import RotatingFileHandler
-from pathlib import Path
 from typing import Optional
 
 # 延迟导入 settings，避免循环依赖

@@ -17,7 +17,9 @@ from __future__ import annotations
 import os
 from pathlib import Path
 from dataclasses import dataclass, field
-from typing import Optional, List, Dict, Any
+from typing import List
+
+from chip_naming import sanitize_chip_name
 
 # 项目根目录（兼容多种导入方式）
 _CONFIG_DIR = Path(__file__).parent.resolve()
@@ -140,8 +142,10 @@ class LLMConfig:
 
     @property
     def available(self) -> bool:
-        """API Key 是否已配置"""
-        return bool(self.api_key)
+        """LLM 服务是否已配置（Ollama 不需要 API Key）。"""
+        if self.provider.lower() == "ollama":
+            return bool(self.base_url and self.model)
+        return bool(self.api_key and self.model)
 
 
 # ───────────────────────── Embedding API 配置 ─────────────────────────
@@ -268,37 +272,8 @@ class ChipsConfig:
 
     def chip_dir(self, chip_name: str) -> Path:
         """获取芯片目录路径"""
-        safe = _sanitize_chip_name(chip_name)
+        safe = sanitize_chip_name(chip_name)
         return self.root / safe
-
-    def ensure_chip_dir(self, chip_name: str) -> Path:
-        """确保芯片目录存在并返回路径"""
-        d = self.chip_dir(chip_name)
-        d.mkdir(parents=True, exist_ok=True)
-        return d
-
-    def list_chips(self) -> List[str]:
-        """列出所有芯片目录名"""
-        if not self.root.exists():
-            return []
-        return sorted([
-            d.name for d in self.root.iterdir()
-            if d.is_dir() and not d.name.startswith('.')
-        ])
-
-
-def _sanitize_chip_name(name: str) -> str:
-    """清理芯片名为安全的目录名（纯字符串操作，无正则）"""
-    if not name:
-        return "unknown"
-    safe = []
-    for ch in name:
-        if ch.isalnum() or ch in '_.-':
-            safe.append(ch)
-        else:
-            safe.append('_')
-    return ''.join(safe).strip('_') or "unknown"
-
 
 # 已知的 UI 后缀（来自 /api/samples 的 name 字段和上传流程）
 # 在清洗芯片型号时剥离这些后缀，避免污染向量库目录名
@@ -340,9 +315,17 @@ def clean_chip_name(name: str) -> str:
 @dataclass
 class ServerConfig:
     """服务器配置"""
-    host: str = field(default_factory=lambda: _env("SERVER_HOST", "0.0.0.0"))
+    # 桌面应用默认只允许本机访问；需要局域网共享时由用户显式改为 0.0.0.0。
+    host: str = field(default_factory=lambda: _env("SERVER_HOST", "127.0.0.1"))
     port: int = field(default_factory=lambda: _env_int("SERVER_PORT", 8000))
     debug: bool = field(default_factory=lambda: _env_bool("SERVER_DEBUG", False))
+    cors_origins: List[str] = field(default_factory=lambda: [
+        item.strip()
+        for item in _env("CORS_ORIGINS", "").split(",")
+        if item.strip()
+    ])
+    task_max_workers: int = field(default_factory=lambda: max(1, _env_int("TASK_MAX_WORKERS", 2)))
+    task_ttl_seconds: int = field(default_factory=lambda: max(60, _env_int("TASK_TTL_SECONDS", 86400)))
 
 
 @dataclass
@@ -355,6 +338,32 @@ class CacheConfig:
         if isinstance(self.root, str):
             self.root = Path(self.root)
         self.root.mkdir(parents=True, exist_ok=True)
+
+
+@dataclass
+class RerankConfig:
+    """Rerank 精排配置（阶段 C：云 API / 本地轻量双模式）
+
+    - off:   不启用精排（默认，兼容旧流程）
+    - api:   公有云 rerank API（如 SiliconFlow /v1/rerank，无需显卡）
+    - local: 本地轻量模型（bge-reranker-base / v2-m3，CUDA/CPU 自适应）
+    """
+    mode: str = field(default_factory=lambda: _env("RERANK_MODE", "off"))
+    api_base: str = field(default_factory=lambda: _env("RERANK_API_BASE", "https://api.siliconflow.cn/v1"))
+    api_key: str = field(default_factory=lambda: _env("RERANK_API_KEY", ""))
+    api_model: str = field(default_factory=lambda: _env("RERANK_API_MODEL", "BAAI/bge-reranker-v2-m3"))
+    local_model: str = field(default_factory=lambda: _env("RERANK_LOCAL_MODEL", "BAAI/bge-reranker-base"))
+    local_device: str = field(default_factory=lambda: _env("RERANK_LOCAL_DEVICE", "auto"))
+    top_n: int = field(default_factory=lambda: max(1, _env_int("RERANK_TOP_N", 5)))
+
+    @property
+    def available(self) -> bool:
+        mode = (self.mode or "off").strip().lower()
+        if mode == "api":
+            return bool(self.api_key and self.api_model)
+        if mode == "local":
+            return bool(self.local_model)
+        return False
 
 
 @dataclass
@@ -401,6 +410,7 @@ class Settings:
     llm: LLMConfig = field(default_factory=LLMConfig)
     embedding: EmbeddingConfig = field(default_factory=EmbeddingConfig)
     translation: TranslationConfig = field(default_factory=TranslationConfig)
+    rerank: RerankConfig = field(default_factory=RerankConfig)
     chips: ChipsConfig = field(default_factory=ChipsConfig)
     server: ServerConfig = field(default_factory=ServerConfig)
     cache: CacheConfig = field(default_factory=CacheConfig)

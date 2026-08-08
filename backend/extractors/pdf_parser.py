@@ -7,6 +7,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Dict
+from collections import Counter
+import re
 
 import fitz  # PyMuPDF
 
@@ -101,16 +103,15 @@ class Table:
     def get_row(self, row_idx: int) -> List[str]:
         return [c.text for c in self.cells if c.row == row_idx]
 
-    def get_col(self, col_idx: int) -> List[str]:
-        return [c.text for c in self.cells if c.col == col_idx]
-
-
 @dataclass
 class ChapterNode:
     title: str
     level: int
     page_start: int
     page_end: int = 0
+    start_y: float = 0.0
+    content_page_end: int = 0
+    content_end_y: float = 0.0
     children: List["ChapterNode"] = field(default_factory=list)
     parent: Optional["ChapterNode"] = None
 
@@ -121,6 +122,9 @@ class ChapterNode:
             'level': self.level,
             'page_start': self.page_start,
             'page_end': self.page_end,
+            'start_y': self.start_y,
+            'content_page_end': self.content_page_end,
+            'content_end_y': self.content_end_y,
             'children': [c.to_dict() for c in self.children],
         }
 
@@ -131,27 +135,13 @@ class ChapterNode:
             level=data['level'],
             page_start=data['page_start'],
             page_end=data.get('page_end', 0),
+            start_y=float(data.get('start_y', 0.0)),
+            content_page_end=data.get('content_page_end', data.get('page_end', 0)),
+            content_end_y=float(data.get('content_end_y', 0.0)),
             parent=parent,
         )
         node.children = [cls.from_dict(c, parent=node) for c in data.get('children', [])]
         return node
-
-    def all_text(self, document: "ParsedDocument") -> str:
-        texts = []
-        for page_num in range(self.page_start, self.page_end + 1):
-            for block in document.text_blocks:
-                if block.page == page_num:
-                    texts.append(block.text)
-        return "\n".join(texts)
-
-    def all_tables(self, document: "ParsedDocument") -> List[Table]:
-        result = []
-        for page_num in range(self.page_start, self.page_end + 1):
-            for tbl in document.tables:
-                if tbl.page == page_num:
-                    result.append(tbl)
-        return result
-
 
 @dataclass
 class ParsedDocument:
@@ -161,16 +151,37 @@ class ParsedDocument:
     tables: List[Table] = field(default_factory=list)
     chapter_tree: List[ChapterNode] = field(default_factory=list)
     title: str = ""
+    parse_status: str = "success"
+    parse_warnings: List[str] = field(default_factory=list)
+    text_page_count: int = 0
+    image_only_pages: List[int] = field(default_factory=list)
     _page_index: Dict[int, List[TextBlock]] = field(default_factory=dict, repr=False)
     _table_page_index: Dict[int, List[Table]] = field(default_factory=dict, repr=False)
     _fitz_doc: Optional[object] = field(default=None, repr=False)
     _table_pages_extracted: set = field(default_factory=set, repr=False)
+
+    def close(self):
+        """释放 PyMuPDF 文件句柄；已提取的文本和表格仍可继续使用。"""
+        if self._fitz_doc is not None:
+            try:
+                self._fitz_doc.close()
+            except Exception:
+                pass
+            finally:
+                self._fitz_doc = None
 
     def _build_page_index(self):
         if self._page_index:
             return
         for b in self.text_blocks:
             self._page_index.setdefault(b.page, []).append(b)
+
+    def _build_table_index(self):
+        if self._table_page_index:
+            return
+        for table in self.tables:
+            self._table_page_index.setdefault(table.page, []).append(table)
+            self._table_pages_extracted.add(table.page)
 
     def get_blocks_by_page(self, page: int) -> List[TextBlock]:
         self._build_page_index()
@@ -199,25 +210,14 @@ class ParsedDocument:
                         tbl = Table(rows=rows, cols=cols, cells=cells, page=page_idx, bbox=tab.bbox)
                         self.tables.append(tbl)
                         self._table_page_index.setdefault(page_idx, []).append(tbl)
-        except Exception:
-            pass
+        except Exception as exc:
+            self.parse_warnings.append(f"第 {page_idx + 1} 页表格提取失败: {exc}")
 
     def get_tables_by_page(self, page: int) -> List[Table]:
-        self._build_page_index()
+        self._build_table_index()
         if page not in self._table_pages_extracted:
             self._extract_tables_for_page(page)
         return self._table_page_index.get(page, [])
-
-    def get_chapter_by_title(self, title_keyword: str) -> Optional[ChapterNode]:
-        def search(nodes):
-            for node in nodes:
-                if title_keyword.lower() in node.title.lower():
-                    return node
-                found = search(node.children)
-                if found:
-                    return found
-            return None
-        return search(self.chapter_tree)
 
     def get_page_text(self, page: int) -> str:
         """获取单页文本。优先用 fitz 句柄（更准确），否则用已解析的 text_blocks 拼接。"""
@@ -237,6 +237,10 @@ class ParsedDocument:
             'pdf_path': self.pdf_path,
             'total_pages': self.total_pages,
             'title': self.title,
+            'parse_status': self.parse_status,
+            'parse_warnings': self.parse_warnings,
+            'text_page_count': self.text_page_count,
+            'image_only_pages': self.image_only_pages,
             'text_blocks': [b.to_dict() for b in self.text_blocks],
             'tables': [t.to_dict() for t in self.tables],
             'chapter_tree': [c.to_dict() for c in self.chapter_tree],
@@ -249,6 +253,10 @@ class ParsedDocument:
         doc.pdf_path = data['pdf_path']
         doc.total_pages = data['total_pages']
         doc.title = data.get('title', '')
+        doc.parse_status = data.get('parse_status', 'success')
+        doc.parse_warnings = list(data.get('parse_warnings', []))
+        doc.text_page_count = int(data.get('text_page_count', 0))
+        doc.image_only_pages = list(data.get('image_only_pages', []))
         doc.text_blocks = [TextBlock.from_dict(b) for b in data.get('text_blocks', [])]
         doc.tables = [Table.from_dict(t) for t in data.get('tables', [])]
         doc.chapter_tree = [ChapterNode.from_dict(c) for c in data.get('chapter_tree', [])]
@@ -289,6 +297,29 @@ class PDFParser:
             title=Path(pdf_path).stem,
         )
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        # V6.4.3: 上下文管理器，确保异常时也关闭 fitz 文件句柄
+        # 仅当 self.doc 还未转移给 ParsedDocument 时才关闭
+        if self.doc is not None and getattr(self.parsed, '_fitz_doc', None) is not self.doc:
+            try:
+                self.doc.close()
+            except Exception:
+                pass
+            self.doc = None
+        return False
+
+    def close(self):
+        """显式关闭（与上下文管理器等价）"""
+        if self.doc is not None and getattr(self.parsed, '_fitz_doc', None) is not self.doc:
+            try:
+                self.doc.close()
+            except Exception:
+                pass
+            self.doc = None
+
     @classmethod
     def from_stream(cls, pdf_bytes: bytes, pdf_path: str = "<stream>") -> 'PDFParser':
         """从字节流解析，不依赖文件路径"""
@@ -303,108 +334,106 @@ class PDFParser:
         return parser
 
     def parse(self) -> ParsedDocument:
-        self._extract_text_blocks()
-        self._build_chapter_tree()
-        # 表格延迟提取，不再批量提取
-        self.parsed._fitz_doc = self.doc
+        try:
+            self._extract_text_blocks()
+            if not self.parsed.text_blocks:
+                self.parsed.parse_status = "needs_ocr"
+                raise ValueError("PDF 未提取到可用文本；文件可能是扫描件，需要先执行 OCR")
+            self._build_chapter_tree()
+            # 表格延迟提取，不再批量提取
+            self.parsed._fitz_doc = self.doc
+        except Exception:
+            # V6.4.3: 异常时关闭文件句柄，避免泄漏
+            if self.doc is not None:
+                try:
+                    self.doc.close()
+                except Exception:
+                    pass
+                self.doc = None
+            raise
         return self.parsed
 
     def _extract_text_blocks(self):
+        extracted = []
+        edge_candidates = []
         for page_idx in range(len(self.doc)):
             page = self.doc[page_idx]
             blocks = page.get_text("dict")["blocks"]
+            page_has_text = False
+            page_has_images = False
             for block in blocks:
                 if block["type"] != 0:
+                    page_has_images = True
                     continue
                 for line in block["lines"]:
                     for span in line["spans"]:
                         text = span["text"].strip()
                         if not text:
                             continue
-                        self.parsed.text_blocks.append(TextBlock(
+                        page_has_text = True
+                        text_block = TextBlock(
                             text=text,
                             page=page_idx,
                             font_size=round(span["size"], 1),
                             is_bold="bold" in span["font"].lower(),
                             bbox=(span["bbox"][0], span["bbox"][1],
                                   span["bbox"][2], span["bbox"][3]),
-                        ))
+                        )
+                        extracted.append(text_block)
+                        y0, y1 = text_block.bbox[1], text_block.bbox[3]
+                        if y0 < 55 or y1 > page.rect.height - 45:
+                            edge_candidates.append(self._edge_key(text))
+            if page_has_text:
+                self.parsed.text_page_count += 1
+            elif page_has_images:
+                self.parsed.image_only_pages.append(page_idx)
 
-    def _extract_tables(self):
-        for page_idx in range(len(self.doc)):
-            page = self.doc[page_idx]
-            try:
-                tabs = page.find_tables()
-                for tab in tabs:
-                    data = tab.extract()
-                    if data and data[0]:
-                        rows = len(data)
-                        cols = len(data[0])
-                        cells = []
-                        for r, row in enumerate(data):
-                            for c, val in enumerate(row):
-                                cells.append(TableCell(
-                                    text=str(val or ""),
-                                    row=r,
-                                    col=c,
-                                ))
-                        if cells:
-                            self.parsed.tables.append(Table(
-                                rows=rows,
-                                cols=cols,
-                                cells=cells,
-                                page=page_idx,
-                                bbox=tab.bbox,
-                            ))
-            except Exception:
-                continue
+        # 去掉跨页高频页眉/页脚，避免型号、修订号、页码污染每个章节。
+        threshold = max(5, int(len(self.doc) * 0.15))
+        repeated_edges = {
+            key for key, count in Counter(edge_candidates).items()
+            if key and count >= threshold
+        }
+        self.parsed.text_blocks = [
+            block for block in extracted
+            if not ((block.bbox[1] < 55 or block.bbox[3] > self.doc[block.page].rect.height - 45)
+                    and self._edge_key(block.text) in repeated_edges)
+        ]
+
+        coverage = self.parsed.text_page_count / max(1, len(self.doc))
+        if coverage < 0.1:
+            self.parsed.parse_status = "needs_ocr"
+            self.parsed.parse_warnings.append(
+                f"仅 {coverage:.1%} 的页面包含文本层，建议对 PDF 执行 OCR"
+            )
+
+    @staticmethod
+    def _edge_key(text: str) -> str:
+        normalized = re.sub(r"\d+", "#", text.strip().lower())
+        return re.sub(r"\s+", " ", normalized)
 
     def _build_chapter_tree(self):
         # 优先使用 PDF 内置目录（书签），准确度最高
-        builtin_toc = self.doc.get_toc()
+        builtin_toc = self.doc.get_toc(simple=False)
         if builtin_toc and len(builtin_toc) >= 5:
             self._build_from_builtin_toc(builtin_toc)
-            return
+            if self.parsed.chapter_tree:
+                return
 
         # 回退到自动检测
         heading_blocks = self._detect_headings()
         if not heading_blocks:
+            fallback = ChapterNode(
+                title=self.parsed.title or "全文",
+                level=1,
+                page_start=0,
+                page_end=len(self.doc) - 1,
+                content_page_end=len(self.doc) - 1,
+            )
+            self.parsed.chapter_tree = [fallback]
             return
 
-        root: List[ChapterNode] = []
-        stack: List[ChapterNode] = []
-
-        for hb in heading_blocks:
-            node = ChapterNode(
-                title=hb["title"],
-                level=hb["level"],
-                page_start=hb["page"],
-            )
-            while stack and stack[-1].level >= node.level:
-                popped = stack.pop()
-                popped.page_end = max(popped.page_end, hb["page"] - 1)
-
-            if stack:
-                node.parent = stack[-1]
-                stack[-1].children.append(node)
-            else:
-                root.append(node)
-            stack.append(node)
-
-        for node in stack:
-            node.page_end = len(self.doc) - 1
-
-        def fix_end(nodes):
-            for i, node in enumerate(nodes):
-                if node.children:
-                    fix_end(node.children)
-                    node.page_end = node.children[-1].page_end
-                if i + 1 < len(nodes):
-                    node.page_end = min(node.page_end, nodes[i + 1].page_start - 1)
-                node.page_end = min(node.page_end, len(self.doc) - 1)
-
-        fix_end(root)
-        self.parsed.chapter_tree = root
+        self.parsed.chapter_tree = self._create_chapter_tree(heading_blocks)
 
     def _build_from_builtin_toc(self, toc: list):
         """从 PDF 内置目录（书签）构建章节树。
@@ -413,7 +442,10 @@ class PDFParser:
         # 过滤掉无用条目，保留章节和寄存器条目
         filtered = []
         for entry in toc:
-            level, title, page = entry
+            level, title, page = entry[:3]
+            destination = entry[3] if len(entry) > 3 and isinstance(entry[3], dict) else {}
+            point = destination.get("to")
+            start_y = float(getattr(point, "y", 0.0) or 0.0)
             page_0idx = page - 1
             if page_0idx < 0:
                 page_0idx = 0
@@ -424,28 +456,38 @@ class PDFParser:
 
             skip_keywords = ["table of contents", "list of tables", "list of figures",
                            "copyright", "cover", "title page", "foreword", "preface",
-                           "index", "appendix", "abbreviations"]
+                           "index", "abbreviations"]
             if any(kw in title_clean.lower() for kw in skip_keywords):
                 if level <= 2:
                     continue
 
-            filtered.append((level, title_clean, page_0idx))
+            filtered.append({
+                "level": level,
+                "title": title_clean,
+                "page": page_0idx,
+                "y": start_y,
+            })
 
         if not filtered:
             return
 
+        self.parsed.chapter_tree = self._create_chapter_tree(filtered)
+
+    def _create_chapter_tree(self, headings: List[Dict]) -> List[ChapterNode]:
+        """将统一标题记录构建为章节树，并计算逻辑范围和正文边界。"""
         root: List[ChapterNode] = []
         stack: List[ChapterNode] = []
 
-        for level, title, page in filtered:
+        for heading in headings:
             node = ChapterNode(
-                title=title,
-                level=level,
-                page_start=page,
+                title=heading["title"],
+                level=heading["level"],
+                page_start=heading["page"],
+                start_y=heading.get("y", 0.0),
             )
-            while stack and stack[-1].level >= level:
+            while stack and stack[-1].level >= node.level:
                 popped = stack.pop()
-                popped.page_end = max(popped.page_end, page - 1)
+                popped.page_end = max(popped.page_end, node.page_start - 1)
 
             if stack:
                 node.parent = stack[-1]
@@ -464,10 +506,37 @@ class PDFParser:
                     node.page_end = node.children[-1].page_end
                 if i + 1 < len(nodes):
                     node.page_end = min(node.page_end, nodes[i + 1].page_start - 1)
-                node.page_end = min(node.page_end, len(self.doc) - 1)
+                node.page_end = max(node.page_start, min(node.page_end, len(self.doc) - 1))
 
         fix_end(root)
-        self.parsed.chapter_tree = root
+        if root and root[0].page_start > 0:
+            root.insert(0, ChapterNode(
+                title="文档前置内容",
+                level=1,
+                page_start=0,
+                page_end=root[0].page_start - 1,  # V6.4.3: 与其他章节保持一致（page_end = next.page_start - 1）
+            ))
+        self._assign_content_boundaries(root)
+        return root
+
+    def _assign_content_boundaries(self, roots: List[ChapterNode]):
+        """为每个节点设置自身正文边界，父章节不重复包含子章节正文。"""
+        ordered: List[ChapterNode] = []
+
+        def walk(nodes):
+            for node in nodes:
+                ordered.append(node)
+                walk(node.children)
+
+        walk(roots)
+        for index, node in enumerate(ordered):
+            if index + 1 < len(ordered):
+                next_node = ordered[index + 1]
+                node.content_page_end = next_node.page_start
+                node.content_end_y = next_node.start_y
+            else:
+                node.content_page_end = len(self.doc) - 1
+                node.content_end_y = 0.0
 
     def _detect_headings(self) -> List[Dict]:
         numbered_headings = self._detect_numbered_headings()
@@ -534,6 +603,7 @@ class PDFParser:
                 "level": level,
                 "page": block.page,
                 "font_size": block.font_size,
+                "y": block.bbox[1],
             })
         return headings
 
@@ -574,6 +644,7 @@ class PDFParser:
                 "level": level,
                 "page": block.page,
                 "font_size": block.font_size,
+                "y": block.bbox[1],
             })
         return headings
 

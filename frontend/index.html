@@ -3438,6 +3438,7 @@ let electricalData = null;  // 电气参数数据（从 data/datasheets/ 加载�
 let selectedPinNum = null;
 let parsedSvdData = null;
 let uploadedPdfPath = null;
+let uploadedChipName = '';
 let _currentTaskId = null;
 let _pollingInterval = null;
 // 任务状态：'idle'（空闲）| 'running'（运行中）| 'completed'（已完成）| 'failed'（失败）
@@ -3447,6 +3448,34 @@ let _logsExpanded = false;
 let _lastLogCount = 0;
 let _pendingFile = null;
 const API_BASE = '';
+
+// ========== 统一响应解包（兼容新版后端 {code,data,message}） ==========
+// 旧前端按平级结构读取（data.results / data.chips / cur.mode 等），
+// 新版后端所有 JSON 端点统一返回 {code:0,data:业务数据}，
+// 这里在 fetch 层剥掉包装：成功返回 data，失败还原旧版 {detail: message}。
+const _embvOrigFetch = window.fetch.bind(window);
+window.fetch = async function (...args) {
+  const resp = await _embvOrigFetch(...args);
+  const ct = (resp.headers.get('content-type') || '').toLowerCase();
+  if (!ct.includes('application/json')) return resp;
+  try {
+    const body = await resp.clone().json();
+    if (body && typeof body === 'object' && 'code' in body) {
+      if (body.code === 0) {
+        return new Response(JSON.stringify(body.data === undefined ? null : body.data), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ detail: body.message || '请求失败' }), {
+        status: body.code >= 200 && body.code < 600 ? body.code : 500,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+  } catch (e) { /* 非 JSON 或解析失败，原样返回 */ }
+  return resp;
+};
+
 
 // ========== 颜色方案 ==========
 const BF_COLORS = [
@@ -5583,6 +5612,50 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
+// 对 Markdown 渲染结果做白名单清洗，避免模型输出或资料内容注入可执行 HTML。
+function sanitizeRenderedHtml(html) {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const allowedTags = new Set([
+    'P', 'BR', 'STRONG', 'EM', 'DEL', 'CODE', 'PRE', 'BLOCKQUOTE',
+    'UL', 'OL', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
+    'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'A', 'HR'
+  ]);
+  const dangerousTags = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH']);
+
+  Array.from(template.content.querySelectorAll('*')).forEach(el => {
+    if (!allowedTags.has(el.tagName)) {
+      if (dangerousTags.has(el.tagName)) {
+        el.remove();
+      } else {
+        el.replaceWith(document.createTextNode(el.textContent || ''));
+      }
+      return;
+    }
+
+    Array.from(el.attributes).forEach(attr => {
+      const name = attr.name.toLowerCase();
+      const allowed = (el.tagName === 'A' && ['href', 'title'].includes(name))
+        || (el.tagName === 'CODE' && name === 'class');
+      if (!allowed) el.removeAttribute(attr.name);
+    });
+
+    if (el.tagName === 'A') {
+      const href = el.getAttribute('href') || '';
+      if (!/^(https?:|mailto:|#)/i.test(href)) el.removeAttribute('href');
+      el.setAttribute('rel', 'noopener noreferrer');
+      el.setAttribute('target', '_blank');
+    }
+  });
+  return template.innerHTML;
+}
+
+function bindAnswerPageLinks(root) {
+  root.querySelectorAll('.page-link[data-page]').forEach(link => {
+    link.addEventListener('click', () => scrollChatPdfToPage(Number(link.dataset.page)));
+  });
+}
+
 // ========== AI对话 + PDF查看器 ==========
 
 // 设置 pdf.js worker
@@ -5967,6 +6040,7 @@ function createAssistantMessage() {
       this._streamFinalized = true;
       if (this.answerText) {
         this.answer.innerHTML = renderAnswerText(this.answerText);
+        bindAnswerPageLinks(this.answer);
       }
     },
 
@@ -6182,10 +6256,11 @@ function renderAnswerText(text) {
   } catch (e) {
     html = escapeHtml(text).replace(/\n/g, '<br>');
   }
+  html = sanitizeRenderedHtml(html);
   // 替换 [第N页] [p.N] [P.N] [第N-M页] 为可点击链接（在 marked 输出的 HTML 上操作）
   html = html.replace(/\[(?:第(\d+)(?:-(\d+))?页|[pP]\.(\d+))\]/g, (match, n1, n2, n3) => {
     const page = n1 || n3;
-    return `<span class="page-link" data-page="${page}" onclick="scrollChatPdfToPage(${page})">${match}</span>`;
+    return `<span class="page-link" data-page="${page}">${match}</span>`;
   });
   return html;
 }
@@ -7172,6 +7247,7 @@ async function uploadAndParseDatasheet(file) {
       throw new Error(err.detail || '上传失败');
     }
     const uploadData = await resp.json();
+    uploadedChipName = uploadData.chip_name || chipName;
     _addLog('upload', `✅ 上传成功: ${uploadData.filename}`);
     _addLog('info', `📄 PDF标题: ${uploadData.pdf_title}`);
     _addLog('info', `📖 总页数: ${uploadData.total_pages}`);
@@ -7181,7 +7257,7 @@ async function uploadAndParseDatasheet(file) {
     const taskResp = await fetch(`${API_BASE}/api/parse_datasheet_async`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pdf_path: uploadData.filepath }),
+      body: JSON.stringify({ pdf_path: uploadData.filepath, chip_name: uploadedChipName }),
     });
     if (!taskResp.ok) {
       const err = await taskResp.json();
@@ -7217,6 +7293,9 @@ function handleSvdFileSelect(e) {
 async function uploadAndConvertSvd(file) {
   const formData = new FormData();
   formData.append('file', file);
+  const chipNameInput = document.getElementById('uploadChipName');
+  const chipName = (chipNameInput && chipNameInput.value.trim()) || '';
+  formData.append('chip_name', chipName);
 
   _taskStatus = 'running';
   document.getElementById('uploadProgress').style.display = 'block';
@@ -7247,6 +7326,7 @@ async function uploadAndConvertSvd(file) {
       body: JSON.stringify({
         svd_path: uploadData.filepath,
         use_llm: false,
+        chip_name: uploadData.chip_name || chipName,
       }),
     });
     if (!convertResp.ok) {
@@ -7394,6 +7474,7 @@ async function uploadAndParsePdf(file) {
 
     const uploadResult = await uploadResp.json();
     uploadedPdfPath = uploadResult.filepath;
+    uploadedChipName = uploadResult.chip_name || chipName;
     _addLog('upload', `上传完成: ${uploadResult.total_pages}页, ${uploadResult.chapter_count}章节`);
 
     progressFill.style.width = '15%';
@@ -7404,7 +7485,7 @@ async function uploadAndParsePdf(file) {
     const asyncResp = await fetch(`${API_BASE}/api/parse_svd_async`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pdf_path: uploadedPdfPath, mode: mode })
+      body: JSON.stringify({ pdf_path: uploadedPdfPath, mode: mode, chip_name: uploadedChipName })
     });
 
     if (!asyncResp.ok) {
@@ -7674,7 +7755,7 @@ function retryParse() {
     fetch(`${API_BASE}/api/parse_svd_async`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pdf_path: uploadedPdfPath, mode: mode })
+      body: JSON.stringify({ pdf_path: uploadedPdfPath, mode: mode, chip_name: uploadedChipName })
     })
     .then(r => r.json())
     .then(data => {
