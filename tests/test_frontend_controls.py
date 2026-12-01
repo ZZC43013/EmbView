@@ -75,4 +75,3 @@ def test_reinitialization_and_retry_paths_are_idempotent() -> None:
     assert "_pendingUploadType === 'ds'" in source
     assert "_pendingUploadType === 'svd'" in source
     assert "_pendingUploadType = 'rm'" in source
-
