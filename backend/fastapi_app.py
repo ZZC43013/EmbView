@@ -103,6 +103,12 @@ def frontend_index():
     return FileResponse(str(FRONTEND_DIR / "index.html"), media_type="text/html")
 
 
+@app.get("/showcase", include_in_schema=False)
+def showcase_page():
+    """项目交互展示页；与完整工作台共享受控静态资源。"""
+    return FileResponse(str(FRONTEND_DIR / "showcase.html"), media_type="text/html")
+
+
 # 只暴露前端资源。芯片数据、日志、配置和上传文件必须经过受控 API。
 app.mount("/frontend", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
 

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="EmbView 将芯片手册与 SVD 转为可视化寄存器、结构化知识和可核查的 AI 问答。亲手解码一个寄存器，理解它的作用。">
+  <title>EmbView — 从芯片手册，到每一个 bit</title>
+  <link rel="stylesheet" href="/frontend/showcase.css">
+  <script defer src="/frontend/register-values.js"></script>
+  <script defer src="/frontend/showcase.js"></script>
+</head>
+<body>
+  <header class="site-header wrap">
+    <a class="brand" href="#"><span class="brand-mark">µC</span> EmbView <span class="edition">PROJECT SHOWCASE</span></a>
+    <nav aria-label="主导航"><a href="#experience">交互演示</a><a href="#workflow">工作流程</a><a href="#scope">能力边界</a></nav>
+    <a class="small-link" href="/">打开工具 <span>↗</span></a>
+  </header>
+  <main>
+    <section class="hero wrap">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="live-dot"></span> EMBEDDED KNOWLEDGE, MADE VISIBLE</div>
+        <h1>从芯片手册，<br>到每一个 <em>bit.</em></h1>
+        <p class="hero-description">把 PDF 与 SVD 中的芯片知识，变成看得懂、查得到、能核对的寄存器视图。少一点翻页，多一点理解。</p>
+        <div class="hero-actions"><a class="button primary" href="#experience">亲手解码一个寄存器 <span>↓</span></a><a class="text-link" href="/">进入完整工作台 ↗</a></div>
+        <div class="hero-notes"><span>PDF / CMSIS-SVD</span><span>位域可视化</span><span>来源可追溯</span></div>
+      </div>
+      <div class="hero-visual" aria-label="从文档到寄存器知识的概念示意">
+        <div class="visual-top"><span>KNOWLEDGE → REGISTER</span><span>FIG. 01</span></div>
+        <div class="document-sheet"><div class="doc-label">REFERENCE MANUAL <span>PDF</span></div><div class="doc-title">Universal synchronous<br>asynchronous receiver transmitter</div><div class="doc-lines"><i></i><i></i><i></i></div><div class="doc-table"><span>Bit 13</span><b>UE</b><span>USART enable</span><span>Bit 3</span><b>TE</b><span>Transmitter enable</span><span>Bit 2</span><b>RE</b><span>Receiver enable</span></div><div class="document-note">文档结构示意</div></div>
+        <div class="signal-path"><span></span><b>↓ 解析 · 关联 · 呈现</b><span></span></div>
+        <div class="chip-card"><div class="chip-meta"><span>USART6 / CR1</span><span class="chip-tag">32 BIT</span></div><div class="chip-hex">0x0000200C<span>→</span></div><div class="mini-bits"><span>UE <b>1</b></span><span>TE <b>1</b></span><span>RE <b>1</b></span><span class="muted">…</span></div><div class="chip-caption">让抽象数值，拥有清晰含义。</div></div>
+        <div class="coordinate">STM32F407 · USART6 · CONTROL REGISTER 1</div>
+      </div>
+    </section>
+    <div class="value-strip"><div class="wrap strip-content"><span>为理解芯片而设计</span><p>固件开发 <i>/</i> 外设学习 <i>/</i> 手册查阅 <i>/</i> 配置分析</p><span class="mono">READ. DECODE. VERIFY.</span></div></div>
+    <section class="experience wrap section" id="experience">
+      <div class="section-heading"><div><div class="eyebrow">01 / TRY IT YOURSELF</div><h2>一个数值，究竟打开了什么？</h2></div><p>以串口控制寄存器为例。<br>改一个 bit，马上看到数值和含义的变化。</p></div>
+      <div class="demo-shell">
+        <aside class="demo-sidebar"><span class="panel-label">DEVICE EXPLORER</span><div class="device-name">STM32F407</div><div class="tree-item">▾ 外设 / Peripherals</div><div class="tree-item selected">▾ USART6 <span>串口</span></div><div class="tree-register">SR <small>状态</small></div><div class="tree-register">DR <small>数据</small></div><div class="tree-register active">CR1 <small>控制寄存器 1</small></div><div class="sidebar-bottom">本地交互示例<br><span>不调用 AI · 不连接硬件</span></div></aside>
+        <div class="demo-main">
+          <div class="demo-heading"><div><span class="panel-label">CONTROL REGISTER 1</span><h3>USART6<span>.</span>CR1</h3></div><span class="access-tag">READ / WRITE</span></div>
+          <div class="register-meta"><span>基地址 <b>0x40011400</b></span><span>偏移 <b>0x0C</b></span><span>复位值 <b>0x00000000</b></span></div>
+          <div class="demo-value"><div><span class="panel-label">CURRENT VALUE</span><output id="demoHex">0x0000200C</output></div><span class="value-caption">点击下方位格，或直接输入数值</span></div>
+          <div class="bit-grid" id="demoBits" aria-label="32 位寄存器交互图"></div>
+          <div class="bit-legend"><span><i class="orange"></i>已置 1</span><span><i></i>已定义字段</span><span><i class="hatched"></i>保留位</span><span class="legend-hint">保留位保持为 0</span></div>
+          <div class="demo-input-row"><label for="demoInput">寄存器值</label><input id="demoInput" value="0x0000200C" spellcheck="false" autocomplete="off"><button id="decodeButton" class="button primary">解码 ↗</button><button id="resetButton" class="button secondary">复位</button></div>
+          <p class="input-status" id="demoStatus" role="status" aria-live="polite">已解码：串口使能，发送与接收开启。</p>
+          <div class="field-summary" id="fieldSummary"></div>
+          <details class="evidence"><summary><span>↳ 核对这个示例的数据来源</span><span>展开 +</span></summary><p>字段定义来自项目内 <a href="/api/sample-files/STM32F407.svd.json" id="sampleLink">STM32F407.svd.json</a> 的 USART6 / CR1：UE 位于 bit 13，TE 位于 bit 3，RE 位于 bit 2，复位值为 0。中文说明为展示页释义。</p><p>本示例解码寄存器数值；实际串口通信还需配置时钟、GPIO、波特率及其他寄存器。这里不表示一套完整初始化方案。</p></details>
+        </div>
+      </div>
+    </section>
+    <section class="workflow section" id="workflow"><div class="wrap">
+      <div class="section-heading"><div><div class="eyebrow">02 / FROM FILE TO INSIGHT</div><h2>资料进来，知识连起来。</h2></div><p>从导入到核对，<br>围绕一次完整的芯片理解过程。</p></div>
+      <div class="workflow-tabs" role="tablist" aria-label="工作流程"><button role="tab" id="tab-import" aria-controls="workflowPanel" aria-selected="true" data-step="0">01 <span>导入资料</span></button><button role="tab" id="tab-explore" aria-controls="workflowPanel" aria-selected="false" data-step="1">02 <span>浏览结构</span></button><button role="tab" id="tab-decode" aria-controls="workflowPanel" aria-selected="false" data-step="2">03 <span>分析数值</span></button><button role="tab" id="tab-verify" aria-controls="workflowPanel" aria-selected="false" data-step="3">04 <span>问答核对</span></button></div>
+      <div class="workflow-panel" id="workflowPanel" role="tabpanel" aria-labelledby="tab-import" tabindex="0"><div><div class="eyebrow" id="stepLabel"></div><h3 id="stepTitle"></h3><p id="stepDescription"></p><a href="/" class="text-link">在工作台中使用 ↗</a></div><div class="workflow-example"><span class="panel-label" id="exampleLabel"></span><pre id="stepExample"></pre><div id="stepNote"></div></div></div>
+    </div></section>
+    <section class="section wrap scope" id="scope"><div class="section-heading"><div><div class="eyebrow">03 / BUILT FOR CLARITY</div><h2>理解有依据，使用有边界。</h2></div></div><div class="scope-grid"><article><span class="scope-number">A</span><h3>基础查看，轻装运行</h3><p>前端静态资源随项目提供。已导入数据的浏览与数值解码，不需要调用语言模型。</p></article><article><span class="scope-number">B</span><h3>AI 增强，按需调用</h3><p>智能提取、嵌入与复杂问答通过在线 API 提供。精确、唯一的结构化事实查询可跳过模型。</p></article><article><span class="scope-number">C</span><h3>证据支持，不是保证</h3><p>问答可查看来源及检索原文。“证据支持度”是启发式评分，关键配置仍需对照厂商手册。</p></article></div></section>
+    <section class="closing wrap"><div><div class="eyebrow">YOUR NEXT REGISTER, UNDERSTOOD.</div><h2>下一次读手册，<br>从看懂开始。</h2></div><div><a class="button primary" href="/">打开 EmbView 工作台 ↗</a><a class="text-link" href="https://github.com/ZZC43013/EmbView" target="_blank" rel="noopener noreferrer">查看 GitHub 源码 ↗</a></div></section>
+  </main>
+  <footer class="wrap"><a class="brand" href="#">µC / EmbView</a><span>嵌入式芯片寄存器可视化与 AI 问答工具</span><a href="#">回到顶部 ↑</a></footer>
+</body>
+</html>
