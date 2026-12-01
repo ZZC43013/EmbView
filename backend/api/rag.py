@@ -146,7 +146,7 @@ def agent_build(req: Optional[AgentBuildRequest] = None):
 
     # V6: 更新芯片 manifest 的向量库状态
     if chip_name:
-        embed_model = settings.embedding.local_model if settings.embedding.is_local else settings.embedding.model
+        embed_model = settings.embedding.model
         chip_manager.mark_vectors_built(chip_name, pdf_chunks, json_chunks, embed_model)
 
     return ok({

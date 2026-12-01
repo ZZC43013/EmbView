@@ -505,10 +505,7 @@ def _embedding_signature(cfg) -> str:
 
     只要 mode + 模型名 + provider 变化，就认为需要重建。
     """
-    if cfg.is_local:
-        return f"local:{cfg.local_model}"
-    else:
-        return f"api:{cfg.provider}:{cfg.model}"
+    return f"api:{cfg.provider}:{cfg.model}"
 
 
 def _mask_key(key: str) -> str:

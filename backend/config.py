@@ -3,8 +3,8 @@ EmbView 统一配置加载系统（V6 多 API 提供商 + 芯片文件管理）
 
 支持三类 API 独立配置：
 - LLM API（文本生成 / Agent 协调 / 关系分析）
-- Embedding API（向量嵌入，默认本地 bge，可选在线）
-- Translation API（PDF 手册翻译，可选独立提供商）
+- Embedding API（在线向量嵌入，本地持久化索引）
+- Translation（PDF 手册翻译，复用 LLM API）
 
 用法：
     from config import settings
@@ -152,17 +152,8 @@ class LLMConfig:
 
 @dataclass
 class EmbeddingConfig:
-    """嵌入 API 配置（向量嵌入，用于 RAG 检索）
-
-    支持两种模式：
-    - local: 本地 sentence-transformers 模型（默认 bge-small-zh-v1.5，无需 API Key）
-    - api: 在线嵌入 API（OpenAI text-embedding-3-small 等，需要 API Key）
-    """
-    mode: str = field(default_factory=lambda: _env("EMBEDDING_MODE", "local"))
-    # 本地模式参数（V6.4: 默认改为 BGE-M3，支持中英文跨语言检索）
-    local_model: str = field(default_factory=lambda: _env("EMBEDDING_LOCAL_MODEL", "BAAI/bge-m3"))
-    local_device: str = field(default_factory=lambda: _env("EMBEDDING_LOCAL_DEVICE", "auto"))
-    # API 模式参数
+    """在线嵌入 API 配置（向量数据仍持久化在本地 ChromaDB）。"""
+    mode: str = field(default="api", init=False)
     provider: str = field(default_factory=lambda: _env("EMBEDDING_PROVIDER", "openai"))
     api_key: str = field(default_factory=lambda: _env("EMBEDDING_API_KEY", ""))
     base_url: str = field(default_factory=lambda: _env("EMBEDDING_BASE_URL", ""))
@@ -193,32 +184,20 @@ class EmbeddingConfig:
     @property
     def available(self) -> bool:
         """嵌入服务是否可用"""
-        if self.mode == "local":
-            return True  # 本地模式总是可用
-        return bool(self.effective_api_key)
+        return bool(self.effective_api_key and self.effective_base_url and self.model)
 
     @property
     def is_local(self) -> bool:
-        return self.mode == "local"
+        """兼容旧 API 字段；模型推理不再支持本地模式。"""
+        return False
 
 
 # ───────────────────────── Translation API 配置 ─────────────────────────
 
 @dataclass
 class TranslationConfig:
-    """翻译 API 配置（PDF 手册描述翻译 / 中文化）
-
-    独立于 LLM 配置，可使用专门的翻译 API（如 DeepL、百度翻译），
-    也可复用 LLM API 做翻译（默认），或使用本地离线翻译（V6.1 新增）。
-    """
-    mode: str = field(default_factory=lambda: _env("TRANSLATION_MODE", "llm"))
-    # mode=llm 时复用 LLM 配置（无需单独填）
-    # mode=api 时使用以下配置
-    # mode=local 时使用本地 opus-mt 模型（V6.1 新增，零 API 成本）
-    provider: str = field(default_factory=lambda: _env("TRANSLATION_PROVIDER", "baidu"))
-    api_key: str = field(default_factory=lambda: _env("TRANSLATION_API_KEY", ""))
-    api_secret: str = field(default_factory=lambda: _env("TRANSLATION_API_SECRET", ""))
-    base_url: str = field(default_factory=lambda: _env("TRANSLATION_BASE_URL", ""))
+    """翻译配置；统一复用 LLM API，不在本地执行模型推理。"""
+    mode: str = field(default="llm", init=False)
     # 翻译目标语言
     target_lang: str = field(default_factory=lambda: _env("TRANSLATION_TARGET_LANG", "zh"))
     # 复用 LLM 的 key
@@ -227,25 +206,12 @@ class TranslationConfig:
     @property
     def available(self) -> bool:
         """翻译服务是否可用"""
-        if self.mode == "llm":
-            return True  # LLM 可用时自动可用
-        if self.mode == "local":
-            # 本地翻译：检查 transformers + torch 是否可用
-            try:
-                from llm.local_translator import is_available
-                return is_available()
-            except Exception:
-                return False
-        return bool(self.api_key)
+        return settings.llm.available if "settings" in globals() else bool(_env("LLM_API_KEY", ""))
 
     @property
     def effective_provider(self) -> str:
         """实际使用的 provider"""
-        if self.mode == "llm":
-            return "llm"
-        if self.mode == "local":
-            return "local"
-        return self.provider
+        return "llm"
 
 
 # ───────────────────────── 芯片文件管理配置 ─────────────────────────
@@ -342,27 +308,26 @@ class CacheConfig:
 
 @dataclass
 class RerankConfig:
-    """Rerank 精排配置（阶段 C：云 API / 本地轻量双模式）
+    """Rerank 精排配置（关闭或调用云 API）。
 
     - off:   不启用精排（默认，兼容旧流程）
     - api:   公有云 rerank API（如 SiliconFlow /v1/rerank，无需显卡）
-    - local: 本地轻量模型（bge-reranker-base / v2-m3，CUDA/CPU 自适应）
     """
     mode: str = field(default_factory=lambda: _env("RERANK_MODE", "off"))
     api_base: str = field(default_factory=lambda: _env("RERANK_API_BASE", "https://api.siliconflow.cn/v1"))
     api_key: str = field(default_factory=lambda: _env("RERANK_API_KEY", ""))
     api_model: str = field(default_factory=lambda: _env("RERANK_API_MODEL", "BAAI/bge-reranker-v2-m3"))
-    local_model: str = field(default_factory=lambda: _env("RERANK_LOCAL_MODEL", "BAAI/bge-reranker-base"))
-    local_device: str = field(default_factory=lambda: _env("RERANK_LOCAL_DEVICE", "auto"))
     top_n: int = field(default_factory=lambda: max(1, _env_int("RERANK_TOP_N", 5)))
+
+    def __post_init__(self):
+        if self.mode not in ("off", "api"):
+            self.mode = "off"
 
     @property
     def available(self) -> bool:
         mode = (self.mode or "off").strip().lower()
         if mode == "api":
             return bool(self.api_key and self.api_model)
-        if mode == "local":
-            return bool(self.local_model)
         return False
 
 

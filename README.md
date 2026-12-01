@@ -46,9 +46,9 @@ flowchart LR
 | Web 服务 | Python、FastAPI、Uvicorn、Pydantic |
 | PDF 解析 | PyMuPDF，部分提取流程兼容 pdfplumber |
 | LLM | LangChain/OpenAI 兼容接口，多 Provider 配置 |
-| 向量检索 | ChromaDB、Sentence Transformers，默认 `BAAI/bge-m3` |
+| 向量检索 | 本地 ChromaDB 持久化、OpenAI 兼容 Embedding API |
 | 图检索 | 本地 JSON 知识图谱、中英术语对齐、实体邻接检索 |
-| 本地翻译 | Helsinki-NLP Opus-MT、Transformers、Torch |
+| 翻译 | 复用 LLM API |
 | 桌面分发 | PyInstaller |
 
 ## 目录结构
@@ -59,7 +59,10 @@ EmbView/
 ├── build.py
 ├── EmbView.spec                   # PyInstaller 配置
 ├── frontend/
-│   ├── index.html                 # 单页应用
+│   ├── index.html                 # 页面结构
+│   ├── styles.css                 # 界面样式
+│   ├── app.js                     # 应用交互
+│   ├── register-values.js         # 寄存器计算
 │   └── vendor/                    # 本地前端依赖
 ├── backend/
 │   ├── fastapi_app.py             # API、静态服务、异步任务、SSE
@@ -85,7 +88,7 @@ EmbView/
 
 - Python 3.10+，推荐 Python 3.11；
 - 基础解析不要求 GPU；
-- 本地嵌入和翻译可使用 CPU，NVIDIA CUDA 可提升速度；
+- Embedding、翻译和 AI 问答通过在线 API 完成，不需要安装本地模型；
 - LLM 智能提取和 AI 问答需要配置可用的模型服务。
 
 ### 安装
@@ -96,11 +99,8 @@ python -m venv venv
 pip install -r backend\requirements.txt
 ```
 
-`backend/requirements.txt` 包含服务、LLM 和 RAG 基础依赖。使用本地 Opus-MT 翻译时安装：
-
-```powershell
-pip install -r backend\requirements-local-ai.txt
-```
+`backend/requirements.txt` 包含服务、LLM 和 RAG 依赖。模型推理全部通过 API 完成，
+本地不需要安装 Torch、Transformers 或 Sentence Transformers。
 
 ### 配置
 
@@ -117,9 +117,9 @@ Copy-Item .env.example .env
 | `LLM_PROVIDER` | LLM Provider | `deepseek` |
 | `LLM_MODEL` | 对话/提取模型 | Provider 默认模型 |
 | `LLM_API_KEY` | LLM 密钥 | 空 |
-| `EMBEDDING_MODE` | `local` 或 API 模式 | `local` |
-| `EMBEDDING_LOCAL_MODEL` | 本地嵌入模型 | `BAAI/bge-m3` |
-| `TRANSLATION_MODE` | `llm`、`local` 或 `api` | `llm` |
+| `EMBEDDING_PROVIDER` | Embedding API Provider | `openai` |
+| `EMBEDDING_MODEL` | 在线嵌入模型 | `text-embedding-3-small` |
+| `TRANSLATION_MODE` | 固定为 `llm`，复用 LLM API | `llm` |
 | `CHIPS_DIR` | 芯片数据根目录 | `data/chips` |
 | `SERVER_PORT` | 直接运行后端时的端口 | `8000` |
 | `SERVER_HOST` | 服务监听地址 | `127.0.0.1` |
@@ -212,7 +212,21 @@ pyinstaller EmbView.spec --clean
 
 ## 当前注意事项
 
-- 工作区中的 ECharts 和 marked 仍通过 CDN 加载，完全离线使用前需要本地化。
-- 基础依赖清单尚未覆盖所有可选 AI、翻译和打包能力。
+- ECharts、marked 和 pdf.js 均随应用提供，本地查看界面无需访问 CDN。
+- Embedding、翻译、Rerank 和 LLM 均依赖可访问的在线 API；本地只保存文件、缓存、知识图谱和 ChromaDB 向量库。
 - 异步任务使用有限线程池，但状态仍保存在当前 Python 进程内，适合本机单实例运行。
 - `frontend/index.html` 是较大的单文件应用，继续扩展前建议按功能模块拆分。
+
+
+## 开发验证
+
+```powershell
+python -m pip install pytest
+python -m pytest tests -q
+node --check frontend/app.js
+node --test tests/register-values.test.cjs
+```
+
+寄存器数值模拟支持 1～32 位，可输入十六进制或十进制整值，查看位域解码与复位差异；模拟不连接硬件。
+明确的单外设基地址、单寄存器复位值/位宽/访问权限查询，在知识库有唯一结构化记录时直接返回来源数据，跳过语言模型。解释、配置建议与多义查询使用原检索流程。
+问答中的“证据支持度”为启发式评分，不代表答案正确概率。来源卡片可展开查看检索原文。

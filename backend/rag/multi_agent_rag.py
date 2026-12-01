@@ -512,6 +512,8 @@ class JsonSpecialistAgent:
             lines.append(f"[{i}] {label}\n    {content}")
             result.sources.append({
                 "type": ctype,
+                "source_type": "json",
+                "source_file": meta.get("source_file", ""),
                 "peripheral": periph,
                 "register": reg,
                 "content": r.get("content", ""),
@@ -1088,6 +1090,39 @@ class MultiAgentRAGEngine:
         history: List[Dict] = None,
     ) -> Generator[AgentEvent, None, None]:
         """运行多Agent RAG，以 generator 形式 yield SSE 事件"""
+        # Exact single-entity facts come from JSON without model calls.
+        # A narrow full match deliberately leaves explanations and multi-part questions
+        # on the existing retrieval/reasoning path.
+        fact = re.fullmatch(
+            r"\s*([A-Za-z][A-Za-z0-9_]*)(?:[.\s]+([A-Za-z][A-Za-z0-9_]*))?\s*(?:的)?\s*(基地址|复位值|位宽|访问权限)\s*(?:是多少|是什么)?[？?。]?\s*",
+            query,
+        )
+        if fact and self.json_index is not None:
+            peripheral, register, attribute = fact.groups()
+            if (attribute == "基地址" and not register) or (attribute != "基地址" and register):
+                matches = self.json_index.structured_search(query, chip_filter=chip_name)
+                exact = [item for item in matches if
+                         str(item.get("metadata", {}).get("peripheral_name", "")).upper() == peripheral.upper()
+                         and (not register or str(item.get("metadata", {}).get("register_name", "")).upper() == register.upper())]
+                if len(exact) == 1:
+                    item = exact[0]
+                    content = item.get("content", "")
+                    lines = [line for line in content.splitlines() if line.startswith(attribute + "：")]
+                    if len(lines) == 1:
+                        entity = peripheral + ("." + register if register else "")
+                        answer = f"{entity} {lines[0]}\n\n依据：芯片结构化数据；未调用语言模型。"
+                        yield AgentEvent("answer_chunk", answer)
+                        yield AgentEvent("answer", answer)
+                        meta = item.get("metadata", {})
+                        yield AgentEvent("source", {
+                            "source_type": "json", "type": meta.get("chunk_type", ""),
+                            "source_file": meta.get("source_file", ""),
+                            "peripheral": peripheral, "register": register or "",
+                            "match_type": "structured", "content": content,
+                        })
+                        yield AgentEvent("done", {"iterations": 0, "reason": "structured_fact"})
+                        return
+
         llm = self._get_llm()
 
         # 初始化各Agent

@@ -517,103 +517,6 @@ def test_module_f_retrieval():
             record_result(module, "FAIL", f"query {idx+1}: {query}", str(e))
 
 
-def test_module_g_embedding_quality():
-    module = "G: Embedding Quality"
-    print(f"\n{'='*60}")
-    print(f"  Module {module}")
-    print(f"{'='*60}")
-
-    try:
-        from sentence_transformers import SentenceTransformer
-    except ImportError:
-        record_result(module, "SKIP", "sentence_transformers", "not installed")
-        return
-
-    try:
-        import numpy as np
-    except ImportError:
-        record_result(module, "SKIP", "numpy", "not installed")
-        return
-
-    model_path = "BAAI/bge-m3"
-    local_model_dir = PROJECT_ROOT / "backend" / "hf_models" / "bge-m3"
-    if local_model_dir.exists():
-        model_path = str(local_model_dir)
-        record_result(module, "INFO", "bge-m3 model", f"local: {local_model_dir}")
-    else:
-        record_result(module, "INFO", "bge-m3 model", "will download from HuggingFace")
-
-    try:
-        model = SentenceTransformer(model_path)
-    except Exception as e:
-        record_result(module, "FAIL", "load bge-m3 model", str(e))
-        return
-
-    def cosine_sim(a, b):
-        return float(np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b)))
-
-    try:
-        sim_pairs = [
-            ("GPIOA配置寄存器", "GPIO端口配置寄存器", "similar pair"),
-        ]
-        for t1, t2, desc in sim_pairs:
-            emb1 = model.encode(t1)
-            emb2 = model.encode(t2)
-            sim = cosine_sim(emb1, emb2)
-            if sim > 0.6:
-                record_result(module, "PASS", f"embedding sim: {desc}",
-                              f"score={sim:.4f} (threshold=0.6)")
-            else:
-                record_result(module, "WARN", f"embedding sim: {desc}",
-                              f"score={sim:.4f} (threshold=0.6)")
-    except Exception as e:
-        record_result(module, "FAIL", "similar pair test", str(e))
-
-    try:
-        t1 = "USART波特率"
-        t2 = "ADC模拟输入"
-        emb1 = model.encode(t1)
-        emb2 = model.encode(t2)
-        sim = cosine_sim(emb1, emb2)
-        if sim < 0.5:
-            record_result(module, "PASS", "embedding dissimilar pair",
-                          f"score={sim:.4f} (threshold=0.5)")
-        else:
-            record_result(module, "WARN", "embedding dissimilar pair",
-                          f"score={sim:.4f} (threshold=0.5)")
-    except Exception as e:
-        record_result(module, "FAIL", "dissimilar pair test", str(e))
-
-    try:
-        t1 = "通用输入输出"
-        t2 = "General-purpose I/O"
-        emb1 = model.encode(t1)
-        emb2 = model.encode(t2)
-        sim = cosine_sim(emb1, emb2)
-        if sim > 0.5:
-            record_result(module, "PASS", "embedding cross-lingual pair",
-                          f"score={sim:.4f} (threshold=0.5)")
-        else:
-            record_result(module, "WARN", "embedding cross-lingual pair",
-                          f"score={sim:.4f} (threshold=0.5)")
-    except Exception as e:
-        record_result(module, "FAIL", "cross-lingual pair test", str(e))
-
-    try:
-        names = ["USART1", "USART2", "SPI1"]
-        embs = {n: model.encode(n) for n in names}
-        sim_usart = cosine_sim(embs["USART1"], embs["USART2"])
-        sim_cross = cosine_sim(embs["USART1"], embs["SPI1"])
-        if sim_usart > sim_cross:
-            record_result(module, "PASS", "embedding family similarity",
-                          f"USART1-USART2={sim_usart:.4f} > USART1-SPI1={sim_cross:.4f}")
-        else:
-            record_result(module, "WARN", "embedding family similarity",
-                          f"USART1-USART2={sim_usart:.4f} <= USART1-SPI1={sim_cross:.4f}")
-    except Exception as e:
-        record_result(module, "FAIL", "family similarity test", str(e))
-
-
 def print_summary():
     print(f"\n{'='*60}")
     print(f"  TEST SUMMARY")
@@ -667,7 +570,6 @@ def main():
     test_module_d_graph_rag()
     test_module_e_relation_inference()
     test_module_f_retrieval()
-    test_module_g_embedding_quality()
 
     print_summary()
     save_report()

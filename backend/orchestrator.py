@@ -203,7 +203,7 @@ class ExtractionOrchestrator:
             use_llm: 是否启用 LLM 翻译和关系分析
             progress_callback: 进度回调
         """
-        from svd_converter import parse_svd_xml, translate_descriptions
+        from svd_converter import parse_svd_xml
 
         def report(step, progress, msg):
             if progress_callback:
@@ -239,45 +239,13 @@ class ExtractionOrchestrator:
         from svd_relation_agent import SvdRelationAgent
         from svd_converter import translate_descriptions
 
-        # V6.1: 检查翻译模式 — local 模式用本地翻译器，llm 模式用 LLM API
-        translation_mode = "llm"
-        try:
-            from config import settings as _settings
-            translation_mode = _settings.translation.mode
-        except Exception:
-            pass
-
-        # 获取翻译器：local 模式优先用本地翻译器，失败回退到 LLM
-        translator = None
-        translator_source = "none"
-
-        if translation_mode == "local":
-            try:
-                from llm.local_translator import LocalTranslator, is_available
-                if is_available():
-                    translator = LocalTranslator(target_lang="zh", src_lang="en")
-                    translator_source = "local"
-                    report("local_translate_init", 0.55, "正在加载本地翻译模型...")
-                else:
-                    report("local_translate_fallback", 0.55,
-                           "本地翻译依赖未就绪，回退到 LLM 翻译...")
-            except Exception as e:
-                report("local_translate_fallback", 0.55,
-                       f"本地翻译器加载失败 ({e})，回退到 LLM 翻译...")
-
-        # 如果 local 不可用，回退到 LLM
-        if translator is None and use_llm:
-            translator = self._get_llm()
-            translator_source = "llm" if translator is not None else "none"
+        # 所有模型推理均通过 API 完成；本地只保留文件与数据库。
+        translator = self._get_llm() if use_llm else None
 
         if translator is not None:
-            if translator_source == "local":
-                report("local_translate", 0.6, "正在用本地 Opus-MT 翻译描述...")
-            else:
-                report("llm_translate", 0.6, "正在用 LLM 翻译描述...")
+            report("llm_translate", 0.6, "正在通过 LLM API 翻译描述...")
             translate_descriptions(doc, translator)
 
-            # 关联分析仍需 LLM（本地翻译器不支持）
             llm_for_relations = self._get_llm() if use_llm else None
             if llm_for_relations is not None:
                 report("llm_relations", 0.8, "正在分析外设关系...")

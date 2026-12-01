@@ -1,8 +1,0 @@
-# 在基础依赖之外启用本地 Opus-MT 翻译所需的可选依赖。
--r requirements.txt
-
-transformers>=5.0.0
-torch>=2.0.0
-sentencepiece>=0.2.0
-safetensors>=0.4.0
-requests>=2.31.0

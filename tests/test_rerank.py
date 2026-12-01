@@ -12,7 +12,7 @@ if str(BACKEND) not in sys.path:
     sys.path.insert(0, str(BACKEND))
 
 from config import settings as _settings
-from rag.reranker import Reranker, rerank_results
+from rag.reranker import Reranker
 
 DOCS = [
     {"id": "a", "content": "GPIOA 基地址 0x40010800", "score": 0.9},
@@ -90,38 +90,6 @@ class RerankApiTests(unittest.TestCase):
         r = Reranker()
         self.assertFalse(r.available)
         self.assertEqual(r.rerank("查询", DOCS), DOCS)
-
-
-class RerankLocalTests(unittest.TestCase):
-    def setUp(self):
-        self.old_mode = _settings.rerank.mode
-        _settings.rerank.mode = "local"
-
-    def tearDown(self):
-        _settings.rerank.mode = self.old_mode
-
-    def test_local_rerank_uses_cross_encoder(self):
-        r = Reranker()
-        mock_model = MagicMock()
-        mock_model.predict.return_value = [0.5, 0.99, 0.1, 0.2]
-        with patch(
-            "rag.reranker._CrossEncoder",
-            return_value=mock_model,
-        ):
-            out = r.rerank("查询", DOCS, top_n=2)
-
-        self.assertEqual(len(out), 2)
-        self.assertEqual(out[0]["id"], "b")
-        self.assertAlmostEqual(out[0]["rerank_score"], 0.99)
-
-    def test_local_model_load_failure_degrades(self):
-        r = Reranker()
-        with patch(
-            "rag.reranker._CrossEncoder",
-            side_effect=RuntimeError("no model"),
-        ):
-            out = r.rerank("查询", DOCS, top_n=3)
-        self.assertEqual(out, DOCS)
 
 
 if __name__ == "__main__":

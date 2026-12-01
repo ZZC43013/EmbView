@@ -5,22 +5,19 @@ ChromaDB 向量检索器
 
 特性：
 - 持久化存储到 data/chips/{chip}/vectors/，进程退出后索引保留
-- V6.4: 配置驱动的 EmbeddingFunction，支持本地 BGE-M3 / BGE-small / 在线 API
+- 配置驱动的在线 Embedding API，本地只持久化 ChromaDB 数据
 - 支持 metadata where 过滤（chip_name / pdf_name）
 - 接口与 SemanticRetriever 兼容，可无缝替换
 
-V6.4 嵌入模型支持：
-- 本地模式：BGE-M3（多语言，1024维）/ BGE-small-zh-v1.5（纯中文，512维）
-- API 模式：OpenAI text-embedding-3-small/large / SiliconFlow BGE-M3 / 通义千问
+嵌入模型通过 OpenAI 兼容 API 提供，例如 OpenAI、SiliconFlow 和通义千问。
 """
 from __future__ import annotations
 
 import os
+import tempfile
 import time
 from pathlib import Path
 from typing import List, Dict, Any, Optional
-
-from runtime_utils import auto_torch_device
 
 # 日志（懒导入）
 _log = None
@@ -36,19 +33,8 @@ def _get_log():
     return _log
 
 
-# 默认模型（V6.4: 改为 BGE-M3，支持中英文跨语言检索）
-DEFAULT_MODEL = "BAAI/bge-m3"
-
-# 本地模型目录基址
-_HF_MODELS_DIR = Path(__file__).resolve().parent.parent / "hf_models"
-
-# 各模型的本地目录名映射
-_LOCAL_MODEL_DIRS = {
-    "BAAI/bge-m3": "bge-m3",
-    "BAAI/bge-small-zh-v1.5": "bge-small-zh-v1.5",
-    "BAAI/bge-large-zh-v1.5": "bge-large-zh-v1.5",
-    "BAAI/bge-base-en-v1.5": "bge-base-en-v1.5",
-}
+# 默认在线嵌入模型
+DEFAULT_MODEL = "text-embedding-3-small"
 
 # 各模型的向量维度（用于校验和日志）
 _MODEL_DIMENSIONS = {
@@ -80,21 +66,6 @@ def _resolve_chip_vectors_dir(chip_name: str) -> Path:
         return Path(__file__).resolve().parent.parent.parent / "data" / "chips" / chip_name / "vectors"
 
 
-def _resolve_model_path(model_name: str) -> str:
-    """解析模型路径：本地存在则用本地路径，否则用模型名（让 ST 自己下载）
-
-    V6.4: 支持多模型本地目录查找
-    """
-    local_dirname = _LOCAL_MODEL_DIRS.get(model_name)
-    if local_dirname:
-        local_dir = _HF_MODELS_DIR / local_dirname
-        if local_dir.exists():
-            if (local_dir / "pytorch_model.bin").exists() or \
-               (local_dir / "model.safetensors").exists():
-                return str(local_dir)
-    return model_name
-
-
 def _get_model_dimension(model_name: str) -> int:
     """获取模型的向量维度"""
     return _MODEL_DIMENSIONS.get(model_name, 0)
@@ -115,85 +86,6 @@ def _check_chroma() -> bool:
         return True
     except ImportError:
         return False
-
-
-class LocalBgeEmbeddingFunction:
-    """本地 BGE 嵌入函数（配置驱动，支持 bge-m3 / bge-small-zh 等）
-
-    继承 chromadb EmbeddingFunction 协议以满足 1.x 版本的校验要求
-    （name() / build_from_config / get_config）。
-
-    V6.4: 不再硬编码 bge-small-zh-v1.5，model_path 可指向任意本地 BGE 模型
-    """
-
-    def __init__(self, model_path: str, device: str = "", model_name: str = ""):
-        self.model_path = model_path
-        self.model_name = model_name or model_path
-        self.device = device or auto_torch_device()
-        self._model = None
-
-    def _get_model(self):
-        if self._model is None:
-            from sentence_transformers import SentenceTransformer
-            _get_log().info("正在加载本地嵌入模型 %s (device=%s)...", self.model_path, self.device)
-            self._model = SentenceTransformer(self.model_path, device=self.device)
-            # 兼容新旧 API（5.x 改名为 get_embedding_dimension）
-            get_dim = getattr(self._model, 'get_embedding_dimension',
-                              getattr(self._model, 'get_sentence_embedding_dimension', None))
-            dim = get_dim() if get_dim else 0
-            _get_log().info("模型加载完成: %s, 向量维度: %d", self.model_name, dim)
-        return self._model
-
-    def __call__(self, input: List[str]) -> List[List[float]]:
-        """chromadb 调用入口：输入文档列表，返回向量列表"""
-        model = self._get_model()
-        embeddings = model.encode(
-            input,
-            convert_to_numpy=True,
-            normalize_embeddings=True,
-        )
-        if hasattr(embeddings, 'tolist'):
-            return embeddings.tolist()
-        return [list(e) for e in embeddings]
-
-    # ---------- chromadb EmbeddingFunction 协议要求的方法 ----------
-
-    @staticmethod
-    def name() -> str:
-        """返回嵌入函数名称（chromadb 校验要求，不能等于 'default'）"""
-        return "local-bge-embedding"
-
-    def default_space(self) -> str:
-        return "cosine"
-
-    def supported_spaces(self) -> List[str]:
-        return ["cosine", "l2", "ip"]
-
-    def max_tokens_per_input(self) -> int:
-        # bge-m3 支持 8192，bge-small 基于 BERT 上限 512
-        if "bge-m3" in self.model_name.lower():
-            return 8192
-        return 512
-
-    def build_from_config(self, config: Dict[str, Any]) -> "LocalBgeEmbeddingFunction":
-        """从配置重建嵌入函数（chromadb 持久化加载时调用）"""
-        return LocalBgeEmbeddingFunction(
-            model_path=config.get("model_path", _resolve_model_path(DEFAULT_MODEL)),
-            device=config.get("device", auto_torch_device()),
-            model_name=config.get("model_name", ""),
-        )
-
-    def get_config(self) -> Dict[str, Any]:
-        """返回嵌入函数配置（chromadb 持久化时调用）"""
-        return {
-            "model_path": self.model_path,
-            "model_name": self.model_name,
-            "device": self.device,
-        }
-
-    def embed_query(self, input: List[str]) -> List[List[float]]:
-        """查询文本嵌入（与文档嵌入用同一模型，bge 不区分 query/doc）"""
-        return self.__call__(input)
 
 
 class ApiEmbeddingFunction:
@@ -319,62 +211,29 @@ class ApiEmbeddingFunction:
 
 
 def create_embedding_function() -> Any:
-    """工厂函数：根据全局配置创建嵌入函数
-
-    V6.4: 统一入口，从 config.settings 读取嵌入配置
-    - mode=local: 使用本地 SentenceTransformer 模型
-    - mode=api: 使用 OpenAI 兼容 API
-
-    Returns:
-        EmbeddingFunction 实例（LocalBgeEmbeddingFunction 或 ApiEmbeddingFunction）
-    """
+    """根据全局配置创建在线 API 嵌入函数。"""
     try:
         from config import settings
         emb_cfg = settings.embedding
-    except Exception:
-        # 配置加载失败，回退到默认本地模型
-        return LocalBgeEmbeddingFunction(
-            model_path=_resolve_model_path(DEFAULT_MODEL),
-            model_name=DEFAULT_MODEL,
-        )
+    except Exception as exc:
+        raise RuntimeError(f"无法加载嵌入 API 配置: {exc}") from exc
 
-    if emb_cfg.is_local:
-        # 本地模式
-        model_name = emb_cfg.local_model or DEFAULT_MODEL
-        model_path = _resolve_model_path(model_name)
-        _get_log().info("[嵌入] 本地模式: %s (path=%s)", model_name, model_path)
-        return LocalBgeEmbeddingFunction(
-            model_path=model_path,
-            device=emb_cfg.local_device if emb_cfg.local_device != "auto" else "",
-            model_name=model_name,
-        )
-    else:
-        # API 模式
-        api_key = emb_cfg.effective_api_key
-        base_url = emb_cfg.effective_base_url
-        model = emb_cfg.model or "text-embedding-3-small"
+    api_key = emb_cfg.effective_api_key
+    base_url = emb_cfg.effective_base_url
+    model = emb_cfg.model or DEFAULT_MODEL
+    if not api_key:
+        raise RuntimeError("嵌入 API 未配置 API Key，且本地模型已停用")
+    if not base_url:
+        raise RuntimeError("嵌入 API 未配置 Base URL，且本地模型已停用")
 
-        if not api_key:
-            _get_log().warning("[嵌入] API 模式但未配置 API Key，回退到本地 %s", DEFAULT_MODEL)
-            return LocalBgeEmbeddingFunction(
-                model_path=_resolve_model_path(DEFAULT_MODEL),
-                model_name=DEFAULT_MODEL,
-            )
-        if not base_url:
-            _get_log().warning("[嵌入] API 模式但未配置 base_url，回退到本地 %s", DEFAULT_MODEL)
-            return LocalBgeEmbeddingFunction(
-                model_path=_resolve_model_path(DEFAULT_MODEL),
-                model_name=DEFAULT_MODEL,
-            )
-
-        _get_log().info("[嵌入] API 模式: provider=%s, model=%s, base_url=%s",
-                        emb_cfg.provider, model, base_url)
-        return ApiEmbeddingFunction(
-            api_key=api_key,
-            base_url=base_url,
-            model=model,
-            dimension=emb_cfg.dimension,
-        )
+    _get_log().info("[嵌入] API 模式: provider=%s, model=%s, base_url=%s",
+                    emb_cfg.provider, model, base_url)
+    return ApiEmbeddingFunction(
+        api_key=api_key,
+        base_url=base_url,
+        model=model,
+        dimension=emb_cfg.dimension,
+    )
 
 
 class ChromaRetriever:
@@ -405,7 +264,7 @@ class ChromaRetriever:
         self.collection_name = collection_name
         self.model_name = model_name
         self.chip_name = chip_name
-        self.device = device or auto_torch_device()
+        self.device = device  # 兼容旧调用参数；API 模式不使用本地设备。
 
         # db_dir 优先级：显式传入 > 按芯片分库 > 全局默认
         if db_dir:
@@ -436,7 +295,6 @@ class ChromaRetriever:
             # V6.4.2: 指定 ChromaDB 临时目录（避免使用系统 TEMP，防止被清理工具误删）
             temp_dir = Path(self.db_dir).parent / "chroma_temp"
             temp_dir.mkdir(parents=True, exist_ok=True)
-            import os, tempfile
             os.environ["CHROMADB_TEMP_DIR"] = str(temp_dir)
             os.environ["TMPDIR"] = str(temp_dir)
             os.environ["TEMP"] = str(temp_dir)
@@ -452,22 +310,11 @@ class ChromaRetriever:
         优先级：
         1. 已缓存的 self._ef
         2. 全局配置 create_embedding_function()
-        3. 兼容旧参数 model_name（仅本地模式）
         """
         if self._ef is None:
-            # V6.4: 优先用全局配置创建嵌入函数
-            try:
-                self._ef = create_embedding_function()
-            except Exception as e:
-                _get_log().warning("全局嵌入配置加载失败，回退到 model_name=%s: %s",
-                                   self.model_name, e)
-                # 兼容旧方式：用构造函数传入的 model_name
-                model_path = _resolve_model_path(self.model_name)
-                self._ef = LocalBgeEmbeddingFunction(
-                    model_path=model_path,
-                    device=self.device,
-                    model_name=self.model_name,
-                )
+            self._ef = create_embedding_function()
+            if isinstance(self._ef, ApiEmbeddingFunction):
+                self.model_name = self._ef.model
         return self._ef
 
     def _get_collection(self):
@@ -522,17 +369,7 @@ class ChromaRetriever:
 
             # 推断当前模型的目标维度
             expected_dim = 0
-            if isinstance(self._ef, LocalBgeEmbeddingFunction):
-                expected_dim = _get_model_dimension(self._ef.model_name)
-                if not expected_dim:
-                    try:
-                        model = self._ef._get_model()
-                        get_dim = getattr(model, 'get_embedding_dimension',
-                                          getattr(model, 'get_sentence_embedding_dimension', None))
-                        expected_dim = get_dim() if get_dim else 0
-                    except Exception:
-                        pass
-            elif isinstance(self._ef, ApiEmbeddingFunction):
+            if isinstance(self._ef, ApiEmbeddingFunction):
                 expected_dim = self._ef.dimension or _get_model_dimension(self._ef.model)
 
             if not expected_dim:

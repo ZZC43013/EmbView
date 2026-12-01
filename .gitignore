@@ -31,16 +31,13 @@ desktop.ini
 backend/cache/
 backend/uploads/
 backend/chroma_db/
-backend/hf_models/
-backend/hf_cache/
 
 # Chip data (V6: data/chips/ 含 PDF/JSON/向量库，体积大，不入库)
 data/chips/
 
-# Runtime data (V6.2: 缓存/数据手册产物/本地翻译模型，均运行时生成)
+# Runtime data (缓存和数据手册产物，均运行时生成)
 data/cache/
 data/datasheets/
-data/models/
 
 # 图片截图（调试/临时）
 image.png
@@ -71,8 +68,5 @@ cmsis-svd-data/
 backend/logs/
 
 # Byte-compiled / optimized files
-__pycache__/
-*.py[cod]
-*$py.class
 *.pyo
 .Python

@@ -9,8 +9,7 @@ EmbView 核心算法测试脚本
 4. llm.svd_relation_agent: infer_bus_from_address, SvdRelationAgent._deduplicate_relations
 5. 数据验证：registers_svd.json, registers_pdf.json, registers.json
 6. PDF 解析测试
-7. 嵌入向量质量（sentence_transformers 可用时）
-8. 虚假外设检查
+7. 虚假外设检查
 
 用法：
     python testbench/run_algorithm_tests.py
@@ -44,20 +43,6 @@ KNOWN_GOOD_PERIPHERALS = {
     "RCC", "CRC", "FLASH", "AFIO", "EXTI", "DMA1",
     "NVIC", "DBG",
 }
-
-_embedding_model = None
-
-
-def get_embedding_model():
-    global _embedding_model
-    if _embedding_model is None:
-        try:
-            from sentence_transformers import SentenceTransformer
-            _embedding_model = SentenceTransformer("BAAI/bge-small-zh-v1.5")
-        except Exception:
-            return None
-    return _embedding_model
-
 
 class TestResult:
     def __init__(self):
@@ -495,50 +480,6 @@ def test_pdf_parsing(tr: TestResult):
         tr.add_error("PDF 解析异常", str(e)[:200])
 
 
-def test_embedding_quality(tr: TestResult):
-    section("嵌入向量质量测试")
-
-    model = get_embedding_model()
-    if model is None:
-        tr.add_skip("sentence_transformers 不可用")
-        return
-
-    import numpy as np
-
-    # Test 1: similar texts should have high similarity
-    text_a = "GPIOA 配置寄存器低字节"
-    text_b = "GPIOA 端口配置低寄存器"
-    emb_a = model.encode(text_a)
-    emb_b = model.encode(text_b)
-    sim = float(np.dot(emb_a, emb_b) / (np.linalg.norm(emb_a) * np.linalg.norm(emb_b)))
-    tr.add_pass("相似文本相似度", f"sim={sim:.3f} (期望 > 0.7)")
-    if sim < 0.7:
-        tr.add_fail("相似文本相似度过低", f"{sim:.3f} < 0.7")
-
-    # Test 2: dissimilar texts should have low similarity
-    text_c = "USART 波特率配置"
-    text_d = "ADC 模拟输入通道"
-    emb_c = model.encode(text_c)
-    emb_d = model.encode(text_d)
-    sim2 = float(np.dot(emb_c, emb_d) / (np.linalg.norm(emb_c) * np.linalg.norm(emb_d)))
-    tr.add_pass("无关文本相似度", f"sim={sim2:.3f} (期望 < 0.5)")
-    if sim2 > 0.5:
-        tr.add_fail("无关文本相似度过高", f"{sim2:.3f} > 0.5")
-
-    # Test 3: peripheral name similarity
-    peripherals = ["GPIOA", "GPIOB", "GPIOC", "USART1", "USART2", "SPI1", "SPI2", "ADC1", "ADC2"]
-    embeddings = {p: model.encode(p) for p in peripherals}
-
-    # GPIOA vs GPIOB should be similar (same family)
-    sim_gpio = float(np.dot(embeddings["GPIOA"], embeddings["GPIOB"]) /
-                     (np.linalg.norm(embeddings["GPIOA"]) * np.linalg.norm(embeddings["GPIOB"])))
-    tr.add_pass("GPIO 同族相似度", f"GPIOA vs GPIOB: {sim_gpio:.3f}")
-
-    # GPIOA vs USART1 should be less similar (different family)
-    sim_cross = float(np.dot(embeddings["GPIOA"], embeddings["USART1"]) /
-                      (np.linalg.norm(embeddings["GPIOA"]) * np.linalg.norm(embeddings["USART1"])))
-    tr.add_pass("跨族相似度", f"GPIOA vs USART1: {sim_cross:.3f}")
-
     # Same family should be more similar than cross-family
     if sim_gpio > sim_cross:
         tr.add_pass("同族相似度 > 跨族相似度", f"{sim_gpio:.3f} > {sim_cross:.3f}")
@@ -661,11 +602,6 @@ def main():
         test_pdf_parsing(tr)
     except Exception as e:
         tr.add_error("PDF 解析测试异常", traceback.format_exc()[:300])
-
-    try:
-        test_embedding_quality(tr)
-    except Exception as e:
-        tr.add_error("嵌入质量测试异常", traceback.format_exc()[:300])
 
     try:
         test_ghost_peripherals(tr)

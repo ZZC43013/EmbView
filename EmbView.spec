@@ -24,7 +24,6 @@ datas = [
     ('.env.example', '.'),
     ('docs', 'docs'),
     ('README.md', '.'),
-    ('LICENSE', '.'),
 ]
 
 # 隐藏导入（PyInstaller 可能漏掉的）
@@ -35,12 +34,8 @@ hiddenimports = [
     'httpx',
     'httpx._transports',
     'openai',
-    'langchain',
     'langchain_core',
-    'langchain_deepseek',
     'langchain_openai',
-    'langchain_text_splitters',
-    'langgraph',
     'tenacity',
     'multiprocessing',
     'config',
@@ -51,7 +46,7 @@ hiddenimports = [
     'llm.providers',
     'llm.agent_team_v2',
     'svd_converter',
-    'svd_relation_agent',
+    'llm.svd_relation_agent',
 ]
 
 # 排除大模块以减小体积

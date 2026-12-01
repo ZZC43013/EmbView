@@ -3,15 +3,15 @@
 
 - 统一 GET/POST /api/settings（llm / embedding / translation / rerank 四块）
 - 兼容旧端点：/api/config、/api/llm_settings、/api/embedding_settings、
-  /api/translation_settings（含本地模型下载三端点）、/api/providers
+  /api/translation_settings、/api/providers
 - POST /api/settings/test_llm：测试 LLM 连接（D1）
 """
 import os
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Literal, Optional
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from .state import (
     settings,
@@ -24,7 +24,7 @@ from .state import (
     agent_engine_lock,
 )
 from . import state
-from .common import ok, fail
+from .common import ok
 
 router = APIRouter(prefix="/api", tags=["settings"])
 
@@ -41,9 +41,7 @@ class LlmSettingsRequest(BaseModel):
 
 class EmbeddingSettingsRequest(BaseModel):
     """嵌入 API 设置请求"""
-    mode: str = "local"  # local / api
-    local_model: str = "BAAI/bge-m3"
-    local_device: str = "auto"
+    mode: Literal["api"] = "api"
     provider: str = "openai"
     api_key: str = ""
     base_url: str = ""
@@ -53,23 +51,17 @@ class EmbeddingSettingsRequest(BaseModel):
 
 class TranslationSettingsRequest(BaseModel):
     """翻译 API 设置请求"""
-    mode: str = "llm"  # llm / api
-    provider: str = "baidu"
-    api_key: str = ""
-    api_secret: str = ""
-    base_url: str = ""
+    mode: Literal["llm"] = "llm"
     target_lang: str = "zh"
     reuse_llm_key: bool = True
 
 
 class RerankSettingsRequest(BaseModel):
     """Rerank 精排设置请求（阶段 C）"""
-    mode: str = "off"  # off / api / local
+    mode: Literal["off", "api"] = "off"
     api_base: str = ""
     api_key: str = ""
     api_model: str = ""
-    local_model: str = ""
-    local_device: str = ""
     top_n: int = 5
 
 
@@ -100,8 +92,6 @@ def _embedding_settings_dict() -> dict:
     key = settings.embedding.api_key
     return {
         'mode': settings.embedding.mode,
-        'local_model': settings.embedding.local_model,
-        'local_device': settings.embedding.local_device,
         'provider': settings.embedding.provider,
         'model': settings.embedding.model,
         'base_url': settings.embedding.base_url,
@@ -115,14 +105,8 @@ def _embedding_settings_dict() -> dict:
 
 
 def _translation_settings_dict() -> dict:
-    key = settings.translation.api_key
     return {
         'mode': settings.translation.mode,
-        'provider': settings.translation.provider,
-        'base_url': settings.translation.base_url,
-        'api_key_set': bool(key),
-        'api_key_masked': _mask_key(key),
-        'api_secret_set': bool(settings.translation.api_secret),
         'target_lang': settings.translation.target_lang,
         'reuse_llm_key': settings.translation.reuse_llm_key,
         'available': settings.translation.available,
@@ -135,8 +119,6 @@ def _rerank_settings_dict() -> dict:
         'mode': settings.rerank.mode,
         'api_base': settings.rerank.api_base,
         'api_model': settings.rerank.api_model,
-        'local_model': settings.rerank.local_model,
-        'local_device': settings.rerank.local_device,
         'top_n': settings.rerank.top_n,
         'api_key_set': bool(key),
         'api_key_masked': _mask_key(key),
@@ -340,10 +322,10 @@ def _apply_embedding_settings(req: EmbeddingSettingsRequest) -> dict:
     """
     old_signature = _embedding_signature(settings.embedding)
 
-    # 自动解析 provider 的 base_url 和默认模型（API 模式）
+    # 自动解析 provider 的 base_url 和默认模型
     base_url = req.base_url
     model = req.model
-    if req.mode == "api" and req.provider:
+    if req.provider:
         try:
             from llm.providers import get_embedding_provider
             p = get_embedding_provider(req.provider)
@@ -356,9 +338,6 @@ def _apply_embedding_settings(req: EmbeddingSettingsRequest) -> dict:
             pass
 
     api_key = req.api_key.strip() or settings.embedding.api_key
-    settings.embedding.mode = req.mode
-    settings.embedding.local_model = req.local_model
-    settings.embedding.local_device = req.local_device
     settings.embedding.provider = req.provider
     settings.embedding.api_key = api_key
     settings.embedding.base_url = base_url
@@ -367,9 +346,7 @@ def _apply_embedding_settings(req: EmbeddingSettingsRequest) -> dict:
 
     try:
         _save_env_settings({
-            'EMBEDDING_MODE': req.mode,
-            'EMBEDDING_LOCAL_MODEL': req.local_model,
-            'EMBEDDING_LOCAL_DEVICE': req.local_device,
+            'EMBEDDING_MODE': 'api',
             'EMBEDDING_PROVIDER': req.provider,
             'EMBEDDING_API_KEY': api_key,
             'EMBEDDING_BASE_URL': base_url,
@@ -393,24 +370,13 @@ def _apply_embedding_settings(req: EmbeddingSettingsRequest) -> dict:
 
 
 def _apply_translation_settings(req: TranslationSettingsRequest) -> dict:
-    """保存翻译 API 设置到 .env"""
-    api_key = req.api_key.strip() or settings.translation.api_key
-    api_secret = req.api_secret.strip() or settings.translation.api_secret
-    settings.translation.mode = req.mode
-    settings.translation.provider = req.provider
-    settings.translation.api_key = api_key
-    settings.translation.api_secret = api_secret
-    settings.translation.base_url = req.base_url
+    """保存翻译设置；翻译统一复用 LLM API。"""
     settings.translation.target_lang = req.target_lang
     settings.translation.reuse_llm_key = req.reuse_llm_key
 
     try:
         _save_env_settings({
             'TRANSLATION_MODE': req.mode,
-            'TRANSLATION_PROVIDER': req.provider,
-            'TRANSLATION_API_KEY': api_key,
-            'TRANSLATION_API_SECRET': api_secret,
-            'TRANSLATION_BASE_URL': req.base_url,
             'TRANSLATION_TARGET_LANG': req.target_lang,
             'TRANSLATION_REUSE_LLM_KEY': str(req.reuse_llm_key).lower(),
         })
@@ -423,8 +389,8 @@ def _apply_translation_settings(req: TranslationSettingsRequest) -> dict:
 def _apply_rerank_settings(req: RerankSettingsRequest) -> dict:
     """保存 Rerank 精排配置到 .env（阶段 C）"""
     mode = (req.mode or "off").strip().lower()
-    if mode not in ("off", "api", "local"):
-        raise HTTPException(status_code=400, detail=f'Rerank 模式无效: {req.mode}（可选 off / api / local）')
+    if mode not in ("off", "api"):
+        raise HTTPException(status_code=400, detail=f'Rerank 模式无效: {req.mode}（可选 off / api）')
 
     settings.rerank.mode = mode
     if req.api_base.strip():
@@ -433,10 +399,6 @@ def _apply_rerank_settings(req: RerankSettingsRequest) -> dict:
         settings.rerank.api_key = req.api_key.strip()
     if req.api_model.strip():
         settings.rerank.api_model = req.api_model.strip()
-    if req.local_model.strip():
-        settings.rerank.local_model = req.local_model.strip()
-    if req.local_device.strip():
-        settings.rerank.local_device = req.local_device.strip()
     if req.top_n > 0:
         settings.rerank.top_n = int(req.top_n)
 
@@ -446,8 +408,6 @@ def _apply_rerank_settings(req: RerankSettingsRequest) -> dict:
             'RERANK_API_BASE': settings.rerank.api_base,
             'RERANK_API_KEY': settings.rerank.api_key,
             'RERANK_API_MODEL': settings.rerank.api_model,
-            'RERANK_LOCAL_MODEL': settings.rerank.local_model,
-            'RERANK_LOCAL_DEVICE': settings.rerank.local_device,
             'RERANK_TOP_N': str(settings.rerank.top_n),
         })
     except Exception as e:
@@ -541,78 +501,3 @@ def get_translation_settings():
 def set_translation_settings(req: TranslationSettingsRequest):
     result = _apply_translation_settings(req)
     return ok(result, message='翻译配置已保存')
-
-
-@router.get("/translation/local_status")
-def get_local_translation_status():
-    """查询本地翻译模型下载状态"""
-    try:
-        from llm.local_translator import is_available, get_model_status
-        return ok({'available': is_available(), 'models': get_model_status()})
-    except Exception as e:
-        return ok({'available': False, 'models': {}, 'error': str(e)})
-
-
-@router.post("/translation/download_local_model")
-def download_local_translation_model(direction: str = "en-zh"):
-    """下载本地翻译模型（后台任务）
-
-    Args:
-        direction: en-zh (英→中) 或 zh-en (中→英)
-    """
-    direction_map = {
-        "en-zh": ("en", "zh"),
-        "zh-en": ("zh", "en"),
-    }
-    if direction not in direction_map:
-        raise HTTPException(status_code=400, detail=f"不支持的方向: {direction}（可选: en-zh / zh-en）")
-
-    src, tgt = direction_map[direction]
-
-    # 复用有限后台任务池下载，避免重复请求无限创建线程。
-    download_status = {'progress': 0.0, 'done': False, 'error': None}
-
-    def _download():
-        try:
-            from llm.local_translator import _download_model_files, _get_local_models_root, DEFAULT_MODELS
-            from pathlib import Path
-
-            model_name = DEFAULT_MODELS[(src, tgt)]
-            local_root = _get_local_models_root()
-            local_root.mkdir(parents=True, exist_ok=True)
-            local_dir = local_root / model_name.split("/")[-1]
-
-            sys_log.info("开始下载本地翻译模型 %s → %s", model_name, local_dir)
-
-            # V6.1: 用 requests 直接下载，绕过 huggingface_hub 缓存权限问题
-            # （huggingface_hub 1.23+ 在 hf-mirror.com 上 HEAD 请求验证失败）
-            ok_flag = _download_model_files(model_name, local_dir, mirror="https://hf-mirror.com")
-            if not ok_flag:
-                raise RuntimeError("模型文件下载失败（关键文件缺失）")
-
-            download_status['progress'] = 1.0
-            download_status['done'] = True
-            sys_log.info("本地翻译模型下载完成: %s", local_dir)
-        except Exception as e:
-            download_status['error'] = str(e)
-            download_status['done'] = True
-            sys_log.error("本地翻译模型下载失败: %s", e, exc_info=True)
-
-    from .state import task_executor
-    task_executor.submit(_download)
-
-    return ok({
-        'message': f'正在后台下载 {src}→{tgt} 翻译模型，约 300MB',
-        'direction': direction,
-        'model_name': f"Helsinki-NLP/opus-mt-{src}-{tgt}",
-    }, message='已开始后台下载')
-
-
-@router.get("/translation/download_progress")
-def get_download_progress():
-    """查询下载进度（简化版：检查模型文件是否就绪）"""
-    try:
-        from llm.local_translator import get_model_status
-        return ok({'models': get_model_status()})
-    except Exception as e:
-        return ok({'models': {}, 'error': str(e)})

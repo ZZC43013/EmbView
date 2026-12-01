@@ -4,7 +4,6 @@ Rerank 重排序（阶段 C1）
 统一重排器：按 settings.rerank.mode 选择实现
 - off:   直通（不重排，返回原顺序）
 - api:   SiliconFlow /v1/rerank 兼容 API（OpenAI 风格，POST {api_base}/rerank）
-- local: 本地 CrossEncoder（sentence-transformers，如 BAAI/bge-reranker-base）
 
 接入点：PdfIndex.hybrid_search / JsonKnowledgeIndex.search 的 top 结果重排。
 任一层失败自动降级为原顺序，不中断主链路。
@@ -17,13 +16,7 @@ from logger import get_logger
 
 log = get_logger("rerank", "rag")
 
-# 本地 CrossEncoder 惰性导入（sentence_transformers 依赖较重，缺依赖时不影响 API 模式）
-try:
-    from sentence_transformers import CrossEncoder as _CrossEncoder
-except Exception:
-    _CrossEncoder = None
-
-# 默认只重排前 N 条候选（控制 API 成本 / 本地推理耗时）
+# 默认只重排前 N 条候选（控制 API 成本）
 DEFAULT_CANDIDATE_N = 12
 
 
@@ -32,8 +25,6 @@ class Reranker:
 
     def __init__(self):
         self._lock = threading.Lock()
-        self._local_model = None      # CrossEncoder 实例
-        self._local_failed = False    # 本地模型加载失败后不再重试
         self._session = None          # httpx.Client（api 模式）
 
     # ─────────────── 配置 ───────────────
@@ -41,7 +32,7 @@ class Reranker:
     @property
     def mode(self) -> str:
         m = getattr(settings.rerank, "mode", "off") or "off"
-        return m if m in ("off", "api", "local") else "off"
+        return m if m in ("off", "api") else "off"
 
     @property
     def available(self) -> bool:
@@ -49,16 +40,12 @@ class Reranker:
             return False
         if self.mode == "api":
             return bool(getattr(settings.rerank, "api_key", ""))
-        if self.mode == "local":
-            return _CrossEncoder is not None and not self._local_failed
         return False
 
     def config_str(self) -> str:
         r = settings.rerank
         if self.mode == "api":
             return f"api:{r.api_model}@top{getattr(r, 'top_n', 5)}"
-        if self.mode == "local":
-            return f"local:{getattr(r, 'local_model', '')}"
         return "off"
 
     # ─────────────── 主入口 ───────────────
@@ -92,8 +79,6 @@ class Reranker:
         try:
             if self.mode == "api":
                 return self._rerank_api(query, candidates, top_n)
-            if self.mode == "local":
-                return self._rerank_local(query, candidates, top_n)
         except Exception as e:
             log.warning("[Rerank] %s 重排失败，降级为原顺序: %s", self.mode, e)
         return docs
@@ -147,53 +132,6 @@ class Reranker:
         scored.sort(key=lambda x: -x.get("rerank_score", 0.0))
         log.info("[Rerank] api 重排完成: %d → %d", len(docs), len(scored))
         return scored[:top_n]
-
-    # ─────────────── 本地模式（CrossEncoder） ───────────────
-
-    def _load_local_model(self):
-        if self._local_model is not None or self._local_failed:
-            return self._local_model
-        with self._lock:
-            if self._local_model is not None or self._local_failed:
-                return self._local_model
-            try:
-                if _CrossEncoder is None:
-                    raise RuntimeError("sentence_transformers 未安装或缺少依赖（sklearn 等）")
-
-                model_name = getattr(settings.rerank, "local_model", "") or "BAAI/bge-reranker-base"
-                device = getattr(settings.rerank, "local_device", "") or "auto"
-                kwargs = {}
-                if device and device != "auto":
-                    kwargs["device"] = device
-                self._local_model = _CrossEncoder(model_name, **kwargs)
-                log.info("[Rerank] 本地模型加载完成: %s (%s)", model_name, device or "auto")
-            except Exception as e:
-                self._local_failed = True
-                log.warning("[Rerank] 本地模型加载失败（后续跳过 local 重排）: %s", e)
-        return self._local_model
-
-    def _rerank_local(self, query: str, docs: List[Dict[str, Any]], top_n: int) -> List[Dict[str, Any]]:
-        model = self._load_local_model()
-        if model is None:
-            return docs
-
-        pairs = [(query, str(d.get("content", ""))) for d in docs]
-        with self._lock:
-            scores = model.predict(pairs, show_progress_bar=False)
-        if scores is None:
-            return docs
-
-        ranked = list(zip(docs, scores))
-        ranked.sort(key=lambda x: -float(x[1]))
-        scored = []
-        for d, s in ranked:
-            nd = dict(d)
-            nd["score"] = round(float(s), 4)
-            nd["rerank_score"] = nd["score"]
-            scored.append(nd)
-        log.info("[Rerank] local 重排完成: %d → %d", len(docs), len(scored))
-        return scored[:top_n]
-
 
 # 全局单例（各索引共用，避免重复加载模型）
 reranker = Reranker()

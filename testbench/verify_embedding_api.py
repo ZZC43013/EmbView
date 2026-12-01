@@ -14,7 +14,6 @@ print(f"  provider: {emb.provider}")
 print(f"  model: {emb.model}")
 print(f"  base_url: {emb.effective_base_url}")
 print(f"  api_key: {emb.effective_api_key[:12]}...{emb.effective_api_key[-4:]}")
-print(f"  is_local: {emb.is_local}")
 print(f"  available: {emb.available}")
 
 if not emb.available:
@@ -26,11 +25,6 @@ from rag.chroma_retriever import create_embedding_function
 
 ef = create_embedding_function()
 print(f"  类型: {type(ef).__name__}")
-
-if emb.is_local:
-    print("\n[SKIP] 当前为本地模式，跳过 API 调用验证")
-    print("  （如需测试云端 API，请在 .env.local 设置 EMBEDDING_MODE=api）")
-    sys.exit(0)
 
 print("\n=== 调用硅基流动嵌入 API ===")
 test_texts = [

@@ -138,10 +138,10 @@ def list_providers() -> list:
         {
             "id": p.id,
             "name": p.name,
+            "base_url": p.base_url,
             "default_model": p.default_model,
             "models": p.models,
             "requires_key": p.requires_key,
-            "base_url": p.base_url,
             "notes": p.notes,
         }
         for p in LLM_PROVIDERS.values()
@@ -198,25 +198,10 @@ class EmbeddingProvider:
     models: list = None
     requires_key: bool = True
     notes: str = ""
-    is_local: bool = False  # 本地模型标记
 
 
 # 预置的 Embedding 提供商
 EMBEDDING_PROVIDERS: dict = {
-    "local": EmbeddingProvider(
-        id="local",
-        name="本地模型（推荐，无需 API Key）",
-        default_model="BAAI/bge-m3",
-        models=[
-            {"id": "BAAI/bge-m3", "name": "bge-m3（多语言，1024维，推荐）"},
-            {"id": "BAAI/bge-small-zh-v1.5", "name": "bge-small-zh-v1.5（纯中文，512维）"},
-            {"id": "BAAI/bge-large-zh-v1.5", "name": "bge-large-zh-v1.5（中文，1024维）"},
-            {"id": "BAAI/bge-base-en-v1.5", "name": "bge-base-en-v1.5（英文专用，768维）"},
-        ],
-        requires_key=False,
-        is_local=True,
-        notes="本地运行，无需 API Key，支持 CUDA 加速。BGE-M3 支持中英文跨语言检索",
-    ),
     "openai": EmbeddingProvider(
         id="openai",
         name="OpenAI Embeddings",
@@ -270,10 +255,10 @@ def list_embedding_providers() -> list:
         {
             "id": p.id,
             "name": p.name,
+            "base_url": p.base_url,
             "default_model": p.default_model,
             "models": p.models or [],
             "requires_key": p.requires_key,
-            "is_local": p.is_local,
             "notes": p.notes,
         }
         for p in EMBEDDING_PROVIDERS.values()
@@ -298,55 +283,13 @@ class TranslationProvider:
     supported_langs: list = None
 
 
-# 预置的 Translation 提供商
+# 翻译统一复用 LLM API。
 TRANSLATION_PROVIDERS: dict = {
     "llm": TranslationProvider(
         id="llm",
         name="复用 LLM（推荐，无需额外配置）",
         requires_key=False,
         notes="直接用 LLM API 做翻译，质量高但消耗 token",
-        supported_langs=["zh", "en", "ja", "ko"],
-    ),
-    "local": TranslationProvider(
-        id="local",
-        name="本地离线翻译（Opus-MT，零 API 成本）",
-        requires_key=False,
-        notes="基于 Helsinki-NLP/opus-mt，首次使用自动下载 ~600MB 模型，GPU 加速，完全离线",
-        supported_langs=["zh", "en"],
-    ),
-    "baidu": TranslationProvider(
-        id="baidu",
-        name="百度翻译",
-        base_url="https://fanyi-api.baidu.com/api/trans/vip/translate",
-        requires_key=True,
-        requires_secret=True,
-        notes="需要 appid 和密钥，免费额度 5万字/月",
-        supported_langs=["zh", "en", "ja", "ko", "fr", "de", "ru"],
-    ),
-    "deepl": TranslationProvider(
-        id="deepl",
-        name="DeepL 翻译",
-        base_url="https://api-free.deepl.com/v2",
-        requires_key=True,
-        notes="翻译质量最高，免费版 50万字/月",
-        supported_langs=["zh", "en", "ja", "de", "fr", "es"],
-    ),
-    "youdao": TranslationProvider(
-        id="youdao",
-        name="有道翻译",
-        base_url="https://openapi.youdao.com/api",
-        requires_key=True,
-        requires_secret=True,
-        notes="需要应用ID和密钥",
-        supported_langs=["zh", "en", "ja", "ko", "fr"],
-    ),
-    "tencent": TranslationProvider(
-        id="tencent",
-        name="腾讯翻译君",
-        base_url="https://tmt.tencentcloudapi.com",
-        requires_key=True,
-        requires_secret=True,
-        notes="需要 SecretId 和 SecretKey",
         supported_langs=["zh", "en", "ja", "ko"],
     ),
 }

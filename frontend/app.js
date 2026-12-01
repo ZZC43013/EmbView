@@ -1,3434 +1,10 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>寄存器可视化工具</title>
-<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
-<script src="/frontend/vendor/pdf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
-<style>
-  /* ========== 主题变量（跟随系统） ========== */
-  :root {
-    --bg-primary: #0f111a;
-    --bg-panel: #161827;
-    --bg-secondary: #1a1d2e;
-    --bg-tertiary: #252a40;
-    --bg-elevated: #1e2235;
-    --bg-darker: #333;
-    --border-color: #2a2f42;
-    --border-soft: #252a40;
-
-    --text-bright: #ffffff;
-    --text-primary: #e0e0e0;
-    --text-secondary: #aaaaaa;
-    --text-muted: #888888;
-    --text-dim: #666666;
-    --text-faint: #555555;
-    --text-dimmer: #444444;
-    --text-bitmap-dim: #3a3f52;
-
-    --accent: #667eea;
-    --accent-2: #764ba2;
-    --color-warn: #f59e0b;
-    --color-danger: #f5576c;
-    --color-success: #43e97b;
-    --color-mixed: #f093fb;
-
-    --shadow-sm: 0 2px 8px rgba(0,0,0,0.15);
-    --shadow-md: 0 4px 16px rgba(0,0,0,0.25);
-    --shadow-glow: 0 0 0 1px rgba(102,126,234,0.15);
-    --scrollbar-thumb: #333;
-    --scrollbar-hover: #444;
-  }
-
-  @media (prefers-color-scheme: light) {
-    :root {
-      --bg-primary: #f4f5f9;
-      --bg-panel: #ffffff;
-      --bg-secondary: #ffffff;
-      --bg-tertiary: #eef0f6;
-      --bg-elevated: #f0f3f9;
-      --bg-darker: #dde1ea;
-      --border-color: #e2e6ef;
-      --border-soft: #eef0f6;
-
-      --text-bright: #1a1d2e;
-      --text-primary: #2c3045;
-      --text-secondary: #5a6175;
-      --text-muted: #7a8195;
-      --text-dim: #9aa0b2;
-      --text-faint: #b0b6c5;
-      --text-dimmer: #c0c6d3;
-      --text-bitmap-dim: #c5cad6;
-
-      --accent: #5a6fd8;
-      --accent-2: #6b4b9a;
-      --color-warn: #d97706;
-      --color-danger: #e11d48;
-      --color-success: #059669;
-      --color-mixed: #a21caf;
-
-      --shadow-sm: 0 2px 8px rgba(20,30,60,0.06);
-      --shadow-md: 0 4px 16px rgba(20,30,60,0.1);
-      --shadow-glow: 0 0 0 1px rgba(90,111,216,0.2);
-      --scrollbar-thumb: #c5cad6;
-      --scrollbar-hover: #aab1c2;
-    }
-  }
-
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Microsoft YaHei", sans-serif;
-    background: var(--bg-primary);
-    color: var(--text-primary);
-    height: 100vh;
-    overflow: hidden;
-  }
-
-  /* 顶部导航栏 */
-  .navbar {
-    height: 48px;
-    background: linear-gradient(90deg, var(--bg-secondary), var(--bg-tertiary));
-    border-bottom: 1px solid var(--border-color);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0 16px;
-    flex-shrink: 0;
-  }
-  .navbar-left {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-  }
-  .navbar-title {
-    font-size: 16px;
-    font-weight: 600;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-  }
-  .navbar-buttons {
-    display: flex;
-    background: var(--bg-tertiary);
-    border-radius: 8px;
-    padding: 2px;
-  }
-  .nav-btn {
-    padding: 6px 16px;
-    border: none;
-    background: transparent;
-    color: var(--text-muted);
-    font-size: 13px;
-    cursor: pointer;
-    border-radius: 6px;
-    transition: all 0.2s;
-  }
-  .nav-btn.active {
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    color: white;
-  }
-  .nav-btn:hover:not(.active) { color: var(--text-primary); }
-
-  .navbar-right {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-  #chipSelector {
-    padding: 6px 12px;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-    font-size: 13px;
-    cursor: pointer;
-    outline: none;
-  }
-  #chipSelector:focus { border-color: var(--accent); }
-  #chipSelector option { background: var(--bg-tertiary); }
-
-  .upload-pdf-btn {
-    padding: 6px 14px;
-    border: 1px solid var(--accent);
-    border-radius: 6px;
-    background: rgba(102,126,234,0.1);
-    color: var(--accent);
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s ease;
-  }
-  .upload-pdf-btn:hover {
-    background: var(--accent);
-    color: white;
-    transform: translateY(-1px);
-    box-shadow: 0 2px 8px rgba(102,126,234,0.3);
-  }
-
-  /* LLM 设置按钮 */
-  .llm-settings-btn {
-    background: linear-gradient(135deg, #7c3aed 0%, #06b6d4 100%);
-    color: white;
-    border: none;
-    padding: 6px 12px;
-    border-radius: 6px;
-    font-size: 12px;
-    font-weight: 500;
-    cursor: pointer;
-    transition: all 0.2s;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .llm-settings-btn:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(124,58,237,0.4);
-  }
-
-  /* LLM 设置对话框 */
-  .llm-settings-dialog {
-    position: fixed;
-    top: 0; left: 0; right: 0; bottom: 0;
-    z-index: 10000;
-    display: none;
-    align-items: center;
-    justify-content: center;
-  }
-  .llm-settings-dialog.show { display: flex; }
-  .llm-settings-mask {
-    position: absolute;
-    top: 0; left: 0; right: 0; bottom: 0;
-    background: rgba(15,23,42,0.7);
-    backdrop-filter: blur(8px);
-  }
-  .llm-settings-body {
-    position: relative;
-    background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-    border: 1px solid rgba(124,58,237,0.3);
-    border-radius: 16px;
-    padding: 28px;
-    width: 620px;
-    max-width: 90vw;
-    max-height: 85vh;
-    overflow-y: auto;
-    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
-  }
-  /* 设置 Tab 导航 */
-  .settings-tabs {
-    display: flex;
-    gap: 4px;
-    margin-bottom: 16px;
-    border-bottom: 1px solid rgba(255,255,255,0.1);
-    padding-bottom: 0;
-  }
-  .settings-tab {
-    padding: 8px 14px;
-    background: transparent;
-    border: none;
-    border-bottom: 2px solid transparent;
-    color: #94a3b8;
-    cursor: pointer;
-    font-size: 13px;
-    font-weight: 500;
-    transition: all 0.2s;
-  }
-  .settings-tab:hover {
-    color: #e2e8f0;
-  }
-  .settings-tab.active {
-    color: var(--accent);
-    border-bottom-color: var(--accent);
-  }
-  .settings-panel {
-    display: none;
-  }
-  .settings-panel.active {
-    display: block;
-  }
-  .llm-settings-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 20px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid rgba(255,255,255,0.08);
-  }
-  .llm-settings-header h3 {
-    color: #f1f5f9;
-    font-size: 18px;
-    margin: 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .llm-settings-close {
-    background: transparent;
-    border: none;
-    color: #94a3b8;
-    font-size: 24px;
-    cursor: pointer;
-    padding: 0;
-    width: 28px;
-    height: 28px;
-    border-radius: 6px;
-  }
-  .llm-settings-close:hover {
-    background: rgba(255,255,255,0.08);
-    color: #f1f5f9;
-  }
-  .llm-form-group {
-    margin-bottom: 16px;
-  }
-  .llm-form-label {
-    display: block;
-    color: #cbd5e1;
-    font-size: 13px;
-    font-weight: 500;
-    margin-bottom: 6px;
-  }
-  .llm-form-input,
-  .llm-form-select {
-    width: 100%;
-    background: rgba(15,23,42,0.6);
-    border: 1px solid rgba(124,58,237,0.25);
-    color: #f1f5f9;
-    padding: 10px 12px;
-    border-radius: 8px;
-    font-size: 13px;
-    transition: all 0.2s;
-    box-sizing: border-box;
-  }
-  .llm-form-input:focus,
-  .llm-form-select:focus {
-    outline: none;
-    border-color: #7c3aed;
-    box-shadow: 0 0 0 3px rgba(124,58,237,0.2);
-  }
-  .llm-form-hint {
-    color: #94a3b8;
-    font-size: 11px;
-    margin-top: 4px;
-  }
-  .llm-provider-card {
-    background: rgba(124,58,237,0.06);
-    border: 1px solid rgba(124,58,237,0.15);
-    border-radius: 10px;
-    padding: 12px 14px;
-    margin-bottom: 8px;
-    cursor: pointer;
-    transition: all 0.2s;
-  }
-  .llm-provider-card:hover {
-    background: rgba(124,58,237,0.12);
-    border-color: rgba(124,58,237,0.4);
-  }
-  .llm-provider-card.selected {
-    background: rgba(124,58,237,0.18);
-    border-color: #7c3aed;
-    box-shadow: 0 0 0 2px rgba(124,58,237,0.3);
-  }
-  .llm-provider-name {
-    color: #f1f5f9;
-    font-size: 14px;
-    font-weight: 600;
-    margin-bottom: 2px;
-  }
-  .llm-provider-notes {
-    color: #94a3b8;
-    font-size: 11px;
-  }
-  .llm-form-actions {
-    display: flex;
-    gap: 10px;
-    margin-top: 20px;
-  }
-  .llm-btn {
-    flex: 1;
-    padding: 10px 16px;
-    border: none;
-    border-radius: 8px;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s;
-  }
-  .llm-btn-primary {
-    background: linear-gradient(135deg, #7c3aed 0%, #06b6d4 100%);
-    color: white;
-  }
-  .llm-btn-primary:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 4px 12px rgba(124,58,237,0.4);
-  }
-  .llm-btn-secondary {
-    background: rgba(255,255,255,0.06);
-    color: #cbd5e1;
-    border: 1px solid rgba(255,255,255,0.1);
-  }
-  .llm-btn-secondary:hover {
-    background: rgba(255,255,255,0.12);
-  }
-  .llm-status {
-    margin-top: 12px;
-    padding: 10px;
-    border-radius: 8px;
-    font-size: 12px;
-    text-align: center;
-  }
-  .llm-status.success {
-    background: rgba(34,197,94,0.15);
-    color: #4ade80;
-    border: 1px solid rgba(34,197,94,0.3);
-  }
-  .llm-status.error {
-    background: rgba(239,68,68,0.15);
-    color: #f87171;
-    border: 1px solid rgba(239,68,68,0.3);
-  }
-  .llm-current-info {
-    background: rgba(6,182,212,0.1);
-    border: 1px solid rgba(6,182,212,0.2);
-    border-radius: 8px;
-    padding: 10px 12px;
-    margin-bottom: 16px;
-    color: #67e8f9;
-    font-size: 12px;
-  }
-
-  .upload-dialog {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 9999;
-    display: none;
-    align-items: center;
-    justify-content: center;
-  }
-  .upload-dialog.show { display: flex; }
-  .upload-dialog-mask {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background: rgba(0,0,0,0.5);
-    backdrop-filter: blur(4px);
-  }
-  .upload-dialog-body {
-    position: relative;
-    width: 480px;
-    max-width: 90vw;
-    background: var(--bg-secondary);
-    border-radius: 16px;
-    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
-    overflow: hidden;
-    animation: dialogIn 0.3s ease;
-  }
-  @keyframes dialogIn {
-    from { opacity: 0; transform: scale(0.9) translateY(-20px); }
-    to { opacity: 1; transform: scale(1) translateY(0); }
-  }
-  .upload-dialog-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 18px 24px;
-    border-bottom: 1px solid var(--border-soft);
-  }
-  .upload-dialog-header h3 {
-    margin: 0;
-    font-size: 18px;
-    color: var(--text-primary);
-  }
-  .upload-dialog-close {
-    width: 32px;
-    height: 32px;
-    border: none;
-    background: var(--bg-tertiary);
-    border-radius: 50%;
-    font-size: 20px;
-    color: var(--text-dim);
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.2s ease;
-  }
-  .upload-dialog-close:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-    transform: rotate(90deg);
-  }
-
-  .upload-mode-selector {
-    display: flex;
-    gap: 16px;
-    padding: 16px 24px 0;
-  }
-  .upload-mode-selector label {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 12px;
-    background: var(--bg-tertiary);
-    border: 2px solid var(--border-color);
-    border-radius: 8px;
-    cursor: pointer;
-    transition: all 0.2s ease;
-  }
-  .upload-mode-selector label:hover {
-    border-color: var(--accent);
-    background: rgba(102,126,234,0.05);
-  }
-  .upload-mode-selector input[type="radio"] {
-    display: none;
-  }
-  .upload-mode-selector input[type="radio"]:checked + span:first-of-type {
-    color: var(--accent);
-    font-weight: 700;
-  }
-  .upload-mode-selector input[type="radio"]:checked + span + span {
-    color: var(--text-secondary);
-  }
-  .upload-mode-selector input[type="radio"]:checked + span:first-of-type + span {
-    color: var(--text-secondary);
-  }
-  .upload-mode-selector label span:first-of-type {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text-primary);
-  }
-  .upload-mode-selector label span.mode-desc {
-    font-size: 11px;
-    color: var(--text-dim);
-    margin-top: 4px;
-  }
-  .upload-mode-selector input[type="radio"]:checked + span:first-of-type + span.mode-desc {
-    color: var(--text-secondary);
-  }
-
-  .upload-tabs {
-    display: flex;
-    gap: 0;
-    border-bottom: 1px solid var(--border-color);
-    margin: 0 24px;
-  }
-  .upload-tab {
-    flex: 1;
-    padding: 12px 16px;
-    background: none;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-size: 14px;
-    border-bottom: 2px solid transparent;
-    transition: all 0.2s;
-  }
-  .upload-tab:hover { color: var(--text-primary); }
-  .upload-tab.active {
-    color: var(--primary);
-    border-bottom-color: var(--primary);
-    font-weight: 500;
-  }
-
-  .upload-dropzone {
-    margin: 24px;
-    padding: 48px 24px;
-    border: 2px dashed var(--border-color);
-    border-radius: 12px;
-    text-align: center;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    background: var(--bg-tertiary);
-  }
-  .upload-dropzone:hover,
-  .upload-dropzone.drag-over {
-    border-color: var(--accent);
-    background: rgba(102,126,234,0.05);
-    transform: scale(1.02);
-  }
-  .upload-dropzone.drag-over {
-    border-style: solid;
-    background: rgba(102,126,234,0.1);
-  }
-  .upload-icon {
-    font-size: 56px;
-    margin-bottom: 16px;
-    animation: bounce 2s ease-in-out infinite;
-  }
-  @keyframes bounce {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-8px); }
-  }
-  .upload-title {
-    font-size: 18px;
-    font-weight: 700;
-    color: var(--text-primary);
-    margin-bottom: 8px;
-  }
-  .upload-subtitle {
-    font-size: 14px;
-    color: var(--text-secondary);
-    margin-bottom: 12px;
-  }
-  .upload-formats {
-    font-size: 12px;
-    color: var(--text-faint);
-    padding: 6px 12px;
-    background: var(--bg-secondary);
-    border-radius: 20px;
-    display: inline-block;
-  }
-
-  .upload-progress {
-    margin: 24px;
-    padding: 24px;
-    background: var(--bg-tertiary);
-    border-radius: 12px;
-  }
-  .progress-title {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text-primary);
-    margin-bottom: 12px;
-    text-align: center;
-  }
-  .progress-bar {
-    height: 8px;
-    background: var(--bg-secondary);
-    border-radius: 4px;
-    overflow: hidden;
-    margin-bottom: 8px;
-  }
-  .progress-fill {
-    height: 100%;
-    background: linear-gradient(90deg, var(--accent), #7c3aed);
-    border-radius: 4px;
-    width: 0%;
-    transition: width 0.3s ease;
-    animation: progressGlow 1.5s ease-in-out infinite;
-  }
-  @keyframes progressGlow {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.7; }
-  }
-  .progress-text {
-    font-size: 12px;
-    color: var(--text-dim);
-    text-align: right;
-    font-family: "Consolas", monospace;
-  }
-
-  .progress-logs {
-    margin-top: 16px;
-    border-top: 1px solid var(--border);
-    padding-top: 12px;
-  }
-  .logs-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 12px;
-    color: var(--text-dim);
-    margin-bottom: 8px;
-  }
-  .logs-toggle {
-    padding: 2px 8px;
-    font-size: 11px;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    color: var(--text-dim);
-    cursor: pointer;
-  }
-  .logs-toggle:hover {
-    color: var(--text-primary);
-    border-color: var(--accent);
-  }
-  .logs-content {
-    max-height: 0;
-    overflow: hidden;
-    transition: max-height 0.3s ease;
-    background: var(--bg-primary);
-    border-radius: 6px;
-    font-family: "Consolas", "Monaco", monospace;
-    font-size: 11px;
-    line-height: 1.6;
-  }
-  .logs-content.expanded {
-    max-height: 200px;
-    overflow-y: auto;
-    padding: 8px;
-    border: 1px solid var(--border);
-  }
-  .log-item {
-    padding: 2px 0;
-    color: var(--text-dim);
-  }
-  .log-item.log-info { color: var(--text-primary); }
-  .log-item.log-warning { color: #f59e0b; }
-  .log-item.log-error { color: #ef4444; }
-  .log-item .log-step {
-    color: var(--accent);
-    margin-right: 8px;
-  }
-
-  .error-details {
-    margin-top: 12px;
-    padding: 12px;
-    background: rgba(239, 68, 68, 0.1);
-    border: 1px solid rgba(239, 68, 68, 0.3);
-    border-radius: 8px;
-    font-size: 12px;
-    color: #fca5a5;
-    text-align: left;
-    white-space: pre-wrap;
-    max-height: 150px;
-    overflow-y: auto;
-    display: none;
-  }
-  .error-details.show { display: block; }
-  .error-retry-btn {
-    margin-top: 12px;
-    padding: 8px 20px;
-    background: var(--accent);
-    color: white;
-    border: none;
-    border-radius: 6px;
-    font-size: 13px;
-    cursor: pointer;
-    display: none;
-  }
-  .error-retry-btn.show { display: inline-block; }
-
-  .upload-result {
-    margin: 24px;
-    padding: 32px 24px;
-    text-align: center;
-    animation: resultIn 0.5s ease;
-  }
-  @keyframes resultIn {
-    from { opacity: 0; transform: scale(0.8); }
-    to { opacity: 1; transform: scale(1); }
-  }
-  .result-icon {
-    font-size: 64px;
-    margin-bottom: 16px;
-    animation: iconPop 0.5s ease 0.2s backwards;
-  }
-  @keyframes iconPop {
-    0% { transform: scale(0); }
-    80% { transform: scale(1.2); }
-    100% { transform: scale(1); }
-  }
-  .result-title {
-    font-size: 22px;
-    font-weight: 700;
-    color: var(--text-primary);
-    margin-bottom: 16px;
-  }
-  .result-stats {
-    display: flex;
-    justify-content: center;
-    gap: 24px;
-    margin-bottom: 24px;
-  }
-  .result-stat-item {
-    text-align: center;
-    padding: 12px 20px;
-    background: var(--bg-tertiary);
-    border-radius: 8px;
-  }
-  .result-stat-num {
-    font-size: 24px;
-    font-weight: 700;
-    color: var(--accent);
-    font-family: "Consolas", monospace;
-  }
-  .result-stat-label {
-    font-size: 11px;
-    color: var(--text-dim);
-    margin-top: 4px;
-  }
-  .result-btn {
-    padding: 12px 32px;
-    border: none;
-    background: linear-gradient(135deg, var(--accent), #7c3aed);
-    color: white;
-    font-size: 14px;
-    font-weight: 600;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: all 0.3s ease;
-  }
-  .result-btn:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 16px rgba(102,126,234,0.4);
-  }
-
-  /* 主布局 */
-  .app {
-    display: flex;
-    height: calc(100vh - 48px);
-    overflow: hidden;
-  }
-
-  /* ========== 视图1: 外设树视图 ========== */
-  .view-peripheral {
-    display: flex;
-    flex: 1;
-    overflow: hidden;
-  }
-
-  /* 左侧外设树 */
-  .peripheral-sidebar {
-    width: 240px;
-    background: var(--bg-secondary);
-    border-right: 1px solid var(--border-color);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .peripheral-sidebar-header {
-    padding: 12px 16px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-dim);
-    border-bottom: 1px solid var(--border-color);
-  }
-  .peripheral-tree {
-    flex: 1;
-    overflow-y: auto;
-    padding: 4px;
-  }
-  .periph-group { margin-bottom: 4px; }
-  .periph-group-title {
-    padding: 6px 12px;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text-faint);
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-  }
-  .periph-item {
-    padding: 8px 12px;
-    cursor: pointer;
-    border-radius: 6px;
-    font-size: 13px;
-    transition: all 0.15s;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--text-secondary);
-  }
-  .periph-item:hover { background: var(--bg-tertiary); color: var(--text-primary); }
-  .periph-item.active {
-    background: linear-gradient(135deg, rgba(102,126,234,0.15), rgba(118,75,162,0.15));
-    color: var(--accent);
-    font-weight: 500;
-  }
-  .periph-item.active::before {
-    content: '';
-    width: 3px;
-    height: 12px;
-    background: var(--accent);
-    border-radius: 2px;
-  }
-  .periph-icon {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--accent);
-  }
-
-  /* 中间寄存器列表 */
-  .reg-list-panel {
-    width: 260px;
-    background: var(--bg-panel);
-    border-right: 1px solid var(--border-color);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .reg-list-header {
-    padding: 12px 16px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    border-bottom: 1px solid var(--border-color);
-  }
-  .reg-list-title {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-dim);
-  }
-  .reg-count {
-    font-size: 11px;
-    color: var(--text-faint);
-    background: var(--bg-tertiary);
-    padding: 2px 8px;
-    border-radius: 10px;
-  }
-  .reg-list-scroll {
-    flex: 1;
-    overflow-y: auto;
-    padding: 4px;
-  }
-  .reg-item {
-    padding: 10px 12px;
-    cursor: pointer;
-    border-radius: 6px;
-    margin-bottom: 2px;
-    transition: all 0.15s;
-    border-left: 3px solid transparent;
-  }
-  .reg-item:hover { background: var(--bg-tertiary); }
-  .reg-item.active {
-    background: linear-gradient(135deg, rgba(102,126,234,0.1), rgba(118,75,162,0.1));
-    border-left-color: var(--accent);
-  }
-  .reg-name {
-    font-size: 13px;
-    font-weight: 500;
-    font-family: "Consolas", "Monaco", monospace;
-    color: var(--text-primary);
-  }
-  .reg-offset {
-    font-size: 11px;
-    color: var(--text-dim);
-    margin-top: 2px;
-    font-family: "Consolas", monospace;
-  }
-
-  /* 右侧寄存器详情 */
-  .reg-detail-panel {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    background: var(--bg-primary);
-  }
-  .detail-top {
-    padding: 16px 20px;
-    border-bottom: 1px solid var(--border-color);
-    flex-shrink: 0;
-  }
-  .detail-header { margin-bottom: 12px; }
-  .detail-header h2 {
-    font-size: 20px;
-    font-family: "Consolas", monospace;
-    color: var(--text-bright);
-    margin-bottom: 4px;
-  }
-  .detail-desc { color: var(--text-muted); font-size: 13px; }
-  .detail-meta {
-    display: flex;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-  .meta-tag {
-    font-size: 11px;
-    color: var(--text-secondary);
-    background: var(--bg-tertiary);
-    padding: 4px 10px;
-    border-radius: 12px;
-    font-family: "Consolas", monospace;
-  }
-  .meta-tag.access-ro { background: rgba(245,87,108,0.15); color: var(--color-danger); }
-  .meta-tag.access-rw { background: rgba(102,126,234,0.15); color: var(--accent); }
-  .meta-tag.access-wo { background: rgba(245,158,11,0.15); color: var(--color-warn); }
-  .meta-tag.access-mixed { background: rgba(240,147,251,0.15); color: var(--color-mixed); }
-
-  .detail-body {
-    flex: 1;
-    overflow-y: auto;
-    padding: 16px 20px;
-  }
-
-  .bitfield-chart {
-    background: var(--bg-secondary);
-    border-radius: 10px;
-    padding: 16px;
-    margin-bottom: 16px;
-    border: 1px solid var(--border-color);
-  }
-  #bitfieldChart { width: 100%; height: 160px; }
-
-  .value-display {
-    background: var(--bg-secondary);
-    border-radius: 10px;
-    padding: 16px;
-    margin-bottom: 16px;
-    border: 1px solid var(--border-color);
-    display: flex;
-    gap: 20px;
-    align-items: center;
-  }
-  .value-item {
-    flex: 1;
-    text-align: center;
-  }
-  .value-label { font-size: 12px; color: var(--text-dim); margin-bottom: 4px; }
-  .value-hex {
-    font-size: 22px;
-    font-family: "Consolas", monospace;
-    font-weight: 600;
-    color: var(--accent);
-  }
-  .value-bin {
-    font-size: 11px;
-    font-family: "Consolas", monospace;
-    color: var(--text-dim);
-    margin-top: 4px;
-    letter-spacing: 0.5px;
-    word-break: break-all;
-  }
-
-  .bitfield-list {
-    background: var(--bg-secondary);
-    border-radius: 10px;
-    border: 1px solid var(--border-color);
-    overflow: hidden;
-  }
-  .bf-header {
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--border-color);
-    font-weight: 600;
-    font-size: 13px;
-    color: var(--text-primary);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .bf-item {
-    padding: 10px 16px;
-    border-bottom: 1px solid var(--border-soft);
-    cursor: pointer;
-    transition: background 0.15s;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-  }
-  .bf-item:last-child { border-bottom: none; }
-  .bf-item:hover { background: var(--bg-tertiary); }
-  .bf-item.active { background: var(--bg-elevated); }
-  .bf-info { flex: 1; }
-  .bf-name {
-    font-weight: 500;
-    font-family: "Consolas", monospace;
-    font-size: 13px;
-    color: var(--text-primary);
-    display: inline-block;
-    margin-right: 8px;
-  }
-  .bf-bits {
-    font-size: 10px;
-    color: var(--text-faint);
-    font-family: "Consolas", monospace;
-    background: var(--bg-darker);
-    padding: 2px 6px;
-    border-radius: 6px;
-  }
-  .bf-desc { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
-  .bf-enum {
-    margin-top: 8px;
-    display: none;
-  }
-  .bf-item.active .bf-enum { display: block; }
-  .bf-enum select {
-    width: 100%;
-    padding: 6px 10px;
-    border: 1px solid var(--bg-darker);
-    border-radius: 6px;
-    font-size: 12px;
-    font-family: "Consolas", monospace;
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-    cursor: pointer;
-    outline: none;
-  }
-  .bf-enum select:focus { border-color: var(--accent); }
-
-  /* ========== 视图2: 地址空间视图 ========== */
-  .view-address {
-    display: flex;
-    flex: 1;
-    overflow: hidden;
-    display: none;
-  }
-
-  /* 左侧地址面板 */
-  .address-panel {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    background: var(--bg-panel);
-    border-right: 1px solid var(--border-color);
-  }
-  .address-header {
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--border-color);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-shrink: 0;
-    background: var(--bg-secondary);
-  }
-  .address-title {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text-dim);
-  }
-  .address-filters {
-    display: flex;
-    gap: 8px;
-  }
-  .filter-btn {
-    padding: 4px 10px;
-    font-size: 11px;
-    border: 1px solid var(--border-color);
-    background: var(--bg-tertiary);
-    color: var(--text-muted);
-    border-radius: 4px;
-    cursor: pointer;
-    transition: all 0.2s;
-  }
-  .filter-btn.active {
-    background: var(--accent);
-    color: white;
-    border-color: var(--accent);
-  }
-
-  /* 地址表排序切换 */
-  .address-sort {
-    display: flex;
-    gap: 4px;
-    padding-left: 8px;
-    border-left: 1px solid var(--border-soft);
-    margin-left: 4px;
-  }
-  .sort-btn {
-    padding: 4px 8px;
-    font-size: 11px;
-    border: 1px solid var(--border-color);
-    background: var(--bg-tertiary);
-    color: var(--text-muted);
-    border-radius: 4px;
-    cursor: pointer;
-    transition: all 0.2s;
-    font-family: inherit;
-  }
-  .sort-btn:hover {
-    color: var(--text-primary);
-    border-color: var(--accent);
-  }
-  .sort-btn.active {
-    background: var(--accent);
-    color: white;
-    border-color: var(--accent);
-  }
-
-  .address-map {
-    position: relative;
-    height: 42px;
-    background: var(--bg-tertiary);
-    border-bottom: 1px solid var(--border-color);
-    overflow-x: auto;
-    overflow-y: hidden;
-    cursor: pointer;
-  }
-  .address-map-track {
-    position: relative;
-    top: 0;
-    left: 0;
-    height: 100%;
-    min-width: 100%;
-  }
-  .address-map-segment {
-    position: absolute;
-    top: 2px;
-    height: 16px;
-    border-radius: 1px;
-    transition: all 0.2s;
-    cursor: pointer;
-    z-index: 2;
-  }
-  .address-map-segment:hover {
-    transform: scaleY(1.3);
-    z-index: 4;
-  }
-  .address-map-segment.selected {
-    box-shadow: 0 0 0 1.5px white, 0 0 6px var(--accent);
-    transform: scaleY(1.5);
-    z-index: 5;
-  }
-  .address-map-segment.highlighted {
-    opacity: 0.85;
-    box-shadow: 0 0 3px var(--accent);
-  }
-  .address-map-gap {
-    position: absolute;
-    top: 8px;
-    height: 4px;
-    background: repeating-linear-gradient(
-      90deg,
-      transparent,
-      transparent 2px,
-      var(--border-soft) 2px,
-      var(--border-soft) 4px
-    );
-    opacity: 0.5;
-    pointer-events: none;
-    z-index: 1;
-  }
-  .address-map-gap-compressed {
-    position: absolute;
-    top: 2px;
-    height: 16px;
-    border-radius: 3px;
-    background: rgba(156, 163, 175, 0.2);
-    border: 1px dashed var(--border-soft);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: 2;
-    cursor: help;
-  }
-  .gap-ellipsis {
-    font-size: 10px;
-    color: var(--text-faint);
-    font-weight: bold;
-    letter-spacing: 2px;
-  }
-  .address-map-region {
-    position: absolute;
-    top: 0;
-    height: 100%;
-    border-radius: 2px;
-    opacity: 0.7;
-    z-index: 0;
-  }
-  .address-map-region-label {
-    position: absolute;
-    top: 2px;
-    left: 4px;
-    font-size: 7px;
-    font-weight: 700;
-    color: rgba(0,0,0,0.6);
-    text-shadow: 0 1px 0 rgba(255,255,255,0.5);
-    white-space: nowrap;
-  }
-  .address-map-label {
-    position: absolute;
-    bottom: 0;
-    font-size: 7px;
-    color: var(--text-faint);
-    font-family: "Consolas", monospace;
-    white-space: nowrap;
-    pointer-events: none;
-    z-index: 3;
-    transform: translateX(-50%);
-    padding-bottom: 2px;
-  }
-  .address-map-scroll-indicator {
-    position: absolute;
-    top: 0;
-    width: 100px;
-    background: rgba(102, 126, 234, 0.2);
-    border-left: 1px solid var(--accent);
-    border-right: 1px solid var(--accent);
-    pointer-events: none;
-    transition: left 0.1s;
-    z-index: 6;
-  }
-  .address-map-tooltip {
-    position: absolute;
-    top: -32px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: var(--bg-panel);
-    border: 1px solid var(--border-color);
-    border-radius: 4px;
-    padding: 4px 8px;
-    font-size: 10px;
-    white-space: nowrap;
-    display: none;
-    z-index: 100;
-    box-shadow: var(--shadow-md);
-  }
-  .address-map-segment:hover .address-map-tooltip {
-    display: block;
-  }
-
-  .address-scroll {
-    flex: 1;
-    overflow-y: auto;
-    padding: 8px;
-  }
-
-  /* 分组变化轻量分隔 */
-  .addr-group-tag {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 10px 12px 4px;
-  }
-  .addr-group-tag:first-child { padding-top: 2px; }
-  .addr-group-tag-line {
-    flex: 1;
-    height: 1px;
-    opacity: 0.35;
-  }
-  .addr-group-tag-name {
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.8px;
-    text-transform: uppercase;
-    white-space: nowrap;
-    flex-shrink: 0;
-    padding: 2px 8px;
-    border-radius: 4px;
-    background: var(--bg-tertiary);
-  }
-
-  /* 按外设排序时的外设小标题 */
-  .addr-periph-tag {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 6px 10px 4px;
-    margin-top: 2px;
-    font-family: "Consolas", monospace;
-  }
-  .addr-periph-tag-name {
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.3px;
-  }
-  .addr-periph-tag-base {
-    font-size: 10px;
-    color: var(--text-faint);
-  }
-
-  /* 地址卡片 —— 美化版 */
-  .addr-card {
-    background: var(--bg-secondary);
-    border-radius: 12px;
-    padding: 11px 14px 11px 16px;
-    margin-bottom: 7px;
-    border: 1px solid var(--border-soft);
-    border-left: 4px solid var(--border-color);
-    transition: border-color 0.25s ease, background 0.25s ease, box-shadow 0.25s ease, transform 0.2s ease;
-    cursor: pointer;
-    position: relative;
-    overflow: hidden;
-  }
-  .addr-card::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 4px;
-    height: 100%;
-    background: linear-gradient(180deg, var(--card-accent, var(--accent)), transparent);
-    opacity: 0;
-    transition: opacity 0.3s ease;
-  }
-  .addr-card:hover {
-    background: var(--bg-elevated);
-    box-shadow: 0 4px 16px rgba(0,0,0,0.08), 0 0 0 1px rgba(102,126,234,0.1);
-    transform: translateY(-2px);
-  }
-  .addr-card:hover::before { opacity: 1; }
-  .addr-card.highlight {
-    border-left-color: var(--accent);
-    background: linear-gradient(135deg, rgba(102,126,234,0.12), var(--bg-secondary) 65%);
-    box-shadow: 0 0 0 2px rgba(102,126,234,0.2), 0 4px 16px rgba(102,126,234,0.1);
-    animation: cardPulse 1.2s ease-out;
-  }
-  .addr-card.reg-highlight {
-    border-left-color: var(--color-success);
-    background: linear-gradient(135deg, rgba(67,233,123,0.12), var(--bg-secondary) 65%);
-    box-shadow: 0 0 0 2px rgba(67,233,123,0.25), 0 4px 16px rgba(67,233,123,0.1);
-  }
-  .addr-card.expanded {
-    background: var(--bg-elevated);
-    box-shadow: 0 8px 24px rgba(0,0,0,0.1), 0 0 0 1px rgba(102,126,234,0.15);
-    transform: translateY(0);
-  }
-  .addr-card.dim { opacity: 0.28; }
-
-  @keyframes cardPulse {
-    0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(102,126,234,0.5); }
-    50% { transform: scale(1.02); box-shadow: 0 0 0 8px rgba(102,126,234,0.1); }
-    100% { transform: scale(1); box-shadow: 0 0 0 2px rgba(102,126,234,0.2); }
-  }
-  @keyframes slideDown {
-    from { opacity: 0; transform: translateY(-8px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-  @keyframes fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-
-  .addr-card-top {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-  .addr-addr {
-    font-family: "Consolas", monospace;
-    font-size: 11px;
-    color: var(--color-warn);
-    font-weight: 700;
-    min-width: 90px;
-    background: linear-gradient(135deg, rgba(245,158,11,0.15), rgba(245,158,11,0.08));
-    padding: 4px 9px;
-    border-radius: 5px;
-    letter-spacing: 0.3px;
-    border: 1px solid rgba(245,158,11,0.2);
-    transition: all 0.2s ease;
-  }
-  .addr-card:hover .addr-addr {
-    background: linear-gradient(135deg, rgba(245,158,11,0.25), rgba(245,158,11,0.12));
-    border-color: rgba(245,158,11,0.4);
-  }
-  .addr-periph {
-    font-size: 10px;
-    color: var(--accent);
-    font-weight: 700;
-    padding: 4px 9px;
-    background: var(--periph-bg, rgba(102,126,234,0.12));
-    color: var(--periph-color, var(--accent));
-    border-radius: 5px;
-    min-width: 46px;
-    text-align: center;
-    letter-spacing: 0.3px;
-    border: 1px solid transparent;
-    transition: all 0.2s ease;
-  }
-  .addr-card:hover .addr-periph {
-    border-color: currentColor;
-    transform: scale(1.05);
-  }
-  .addr-reg {
-    font-family: "Consolas", monospace;
-    font-size: 13px;
-    color: var(--text-primary);
-    font-weight: 700;
-    flex: 1;
-    letter-spacing: 0.2px;
-  }
-  .addr-access {
-    font-size: 9px;
-    padding: 3px 7px;
-    border-radius: 4px;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-  }
-  .addr-access.ro { background: rgba(245,87,108,0.18); color: var(--color-danger); border: 1px solid rgba(245,87,108,0.3); }
-  .addr-access.rw { background: rgba(102,126,234,0.18); color: var(--accent); border: 1px solid rgba(102,126,234,0.3); }
-  .addr-access.wo { background: rgba(245,158,11,0.18); color: var(--color-warn); border: 1px solid rgba(245,158,11,0.3); }
-  .addr-access.mixed { background: rgba(240,147,251,0.18); color: var(--color-mixed); border: 1px solid rgba(240,147,251,0.3); }
-  .addr-expand-icon {
-    font-size: 11px;
-    color: var(--text-faint);
-    transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1), color 0.2s;
-    flex-shrink: 0;
-    margin-left: 2px;
-  }
-  .addr-expand-hint {
-    font-size: 9px;
-    color: var(--text-faint);
-    padding: 2px 6px;
-    background: var(--bg-tertiary);
-    border-radius: 4px;
-    opacity: 0;
-    transform: translateX(-5px);
-    transition: opacity 0.2s ease, transform 0.2s ease, color 0.2s ease;
-    pointer-events: none;
-  }
-  .addr-card:hover .addr-expand-hint {
-    opacity: 1;
-    transform: translateX(0);
-    color: var(--accent);
-  }
-  .addr-card.expanded .addr-expand-hint {
-    opacity: 0;
-    transform: translateX(5px);
-  }
-  .addr-reg-desc {
-    font-size: 12px;
-    color: var(--text-secondary);
-    line-height: 1.7;
-    margin-bottom: 12px;
-    padding: 0 4px;
-  }
-  .addr-card.expanded .addr-expand-icon { transform: rotate(180deg); color: var(--accent); }
-
-  /* 位图条 —— 美化版 */
-  .bitmap-row {
-    display: flex;
-    align-items: stretch;
-    height: 24px;
-    border-radius: 6px;
-    overflow: hidden;
-    gap: 1px;
-    margin-top: 10px;
-    box-shadow: inset 0 0 0 1px var(--border-soft);
-    transition: box-shadow 0.2s ease;
-  }
-  .addr-card:hover .bitmap-row {
-    box-shadow: inset 0 0 0 1px var(--border-color);
-  }
-  .bitmap-cell {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 8px;
-    font-weight: 700;
-    color: rgba(255,255,255,0.95);
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-    transition: filter 0.15s, transform 0.2s ease, box-shadow 0.2s ease;
-    cursor: pointer;
-    position: relative;
-    animation: cellAppear 0.5s ease-out backwards;
-  }
-  @keyframes cellAppear {
-    from { opacity: 0; transform: scaleY(0); }
-    to { opacity: 1; transform: scaleY(1); }
-  }
-  .bitmap-cell:hover {
-    filter: brightness(1.4);
-    transform: scaleY(1.15);
-    box-shadow: 0 2px 6px rgba(0,0,0,0.2);
-    z-index: 2;
-  }
-  .bitmap-cell.reserved {
-    background: linear-gradient(135deg, var(--bg-tertiary), var(--bg-secondary));
-    color: var(--text-bitmap-dim);
-    background-image: repeating-linear-gradient(
-      45deg,
-      var(--bg-tertiary),
-      var(--bg-tertiary) 2px,
-      var(--bg-secondary) 2px,
-      var(--bg-secondary) 4px
-    );
-  }
-  .bitmap-cell.bf-cell {
-    flex-direction: column;
-    padding: 1px 2px;
-    gap: 0;
-    border-radius: 2px;
-  }
-  .bf-cell-label {
-    font-size: 7px;
-    font-weight: 700;
-    text-shadow: 0 1px 2px rgba(0,0,0,0.3);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    max-width: 100%;
-  }
-  .bf-cell-bitrange {
-    font-size: 6px;
-    opacity: 0.85;
-    font-family: "Consolas", monospace;
-    text-shadow: 0 1px 2px rgba(0,0,0,0.3);
-  }
-  .bitmap-labels {
-    display: flex;
-    justify-content: space-between;
-    font-size: 8px;
-    color: var(--text-bitmap-dim);
-    margin-top: 3px;
-    font-family: "Consolas", monospace;
-  }
-
-  /* 展开详情区域 */
-  .addr-detail {
-    max-height: 0;
-    overflow: hidden;
-    transition: max-height 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-  .addr-card.expanded .addr-detail {
-    max-height: 800px;
-  }
-  .addr-detail-inner {
-    padding: 14px 0 4px;
-    margin-top: 10px;
-    border-top: 1px dashed var(--border-color);
-    animation: slideDown 0.4s ease;
-  }
-  .addr-desc {
-    font-size: 12px;
-    color: var(--text-secondary);
-    margin-bottom: 12px;
-    line-height: 1.65;
-    padding: 10px 12px;
-    background: rgba(102,126,234,0.04);
-    border-left: 3px solid var(--accent);
-    border-radius: 0 6px 6px 0;
-  }
-  .addr-meta-row {
-    display: flex;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin-bottom: 12px;
-  }
-  .addr-meta-item {
-    font-size: 11px;
-    color: var(--text-dim);
-    background: var(--bg-tertiary);
-    padding: 5px 10px;
-    border-radius: 6px;
-    border: 1px solid var(--border-soft);
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .addr-meta-item span {
-    font-family: "Consolas", monospace;
-    font-weight: 700;
-    color: var(--text-primary);
-  }
-  .addr-bf-title {
-    font-size: 11px;
-    font-weight: 700;
-    color: var(--text-dim);
-    margin: 14px 0 8px;
-    text-transform: uppercase;
-    letter-spacing: 0.8px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .addr-bf-title::after {
-    content: '';
-    flex: 1;
-    height: 1px;
-    background: linear-gradient(90deg, var(--border-soft), transparent);
-  }
-  .addr-bf-row {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 8px 10px;
-    margin-bottom: 4px;
-    border-radius: 6px;
-    background: rgba(102,126,234,0.03);
-    border: 1px solid transparent;
-    font-size: 11px;
-    transition: all 0.2s ease;
-    animation: bfRowAppear 0.4s ease-out backwards;
-  }
-  @keyframes bfRowAppear {
-    from { opacity: 0; transform: translateX(-8px); }
-    to { opacity: 1; transform: translateX(0); }
-  }
-  .addr-bf-row:hover {
-    background: rgba(102,126,234,0.08);
-    border-color: rgba(102,126,234,0.2);
-    transform: translateX(2px);
-  }
-  .addr-bf-row:last-child { border-bottom: none; }
-  .addr-bf-dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    margin-top: 3px;
-    flex-shrink: 0;
-    box-shadow: 0 0 0 2px rgba(255,255,255,0.1);
-  }
-  .addr-bf-name {
-    font-family: "Consolas", monospace;
-    color: var(--text-primary);
-    font-weight: 700;
-    min-width: 80px;
-  }
-  .addr-bf-bits {
-    font-family: "Consolas", monospace;
-    color: var(--text-faint);
-    min-width: 60px;
-    font-size: 10px;
-    background: var(--bg-tertiary);
-    padding: 2px 5px;
-    border-radius: 3px;
-    text-align: center;
-  }
-  .addr-bf-desc {
-    color: var(--text-muted);
-    flex: 1;
-    line-height: 1.5;
-    font-size: 11px;
-  }
-  .addr-bf-access {
-    font-size: 9px;
-    color: var(--text-dim);
-    padding: 2px 6px;
-    background: var(--bg-tertiary);
-    border-radius: 3px;
-    flex-shrink: 0;
-    font-weight: 600;
-  }
-  .addr-bf-access.ro { background: rgba(245,87,108,0.15); color: var(--color-danger); }
-  .addr-bf-access.rw { background: rgba(102,126,234,0.15); color: var(--accent); }
-  .addr-bf-access.wo { background: rgba(245,158,11,0.15); color: var(--color-warn); }
-  .addr-bf-access.mixed { background: rgba(240,147,251,0.15); color: var(--color-mixed); }
-
-  /* 右侧外设面板 */
-  .periph-panel {
-    width: 320px;
-    background: var(--bg-secondary);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .periph-panel-header {
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--border-color);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    background: var(--bg-secondary);
-  }
-  .periph-panel-title {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text-dim);
-  }
-  .periph-panel-info {
-    font-size: 11px;
-    color: var(--text-faint);
-  }
-
-  .periph-panel-body {
-    flex: 1;
-    overflow-y: auto;
-    padding: 8px;
-  }
-  .periph-card {
-    background: var(--bg-tertiary);
-    border-radius: 10px;
-    padding: 12px;
-    margin-bottom: 8px;
-    cursor: pointer;
-    transition: all 0.2s;
-    border: 2px solid transparent;
-  }
-  .periph-card:hover { background: var(--bg-elevated); transform: translateY(-1px); }
-  .periph-card.selected {
-    border-color: var(--accent);
-    background: rgba(102,126,234,0.1);
-    box-shadow: var(--shadow-glow);
-  }
-  .periph-card.highlighted {
-    border-color: var(--color-success);
-    background: rgba(67,233,123,0.1);
-  }
-  .periph-card-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 6px;
-  }
-  .periph-card-name {
-    font-weight: 600;
-    font-size: 14px;
-    color: var(--text-primary);
-    font-family: "Consolas", monospace;
-  }
-  .periph-card-base {
-    font-size: 10px;
-    font-family: "Consolas", monospace;
-    color: var(--color-warn);
-    background: rgba(245,158,11,0.12);
-    padding: 2px 7px;
-    border-radius: 4px;
-    font-weight: 600;
-  }
-  .periph-card-base.unknown {
-    color: var(--text-faint);
-    background: var(--bg-darker);
-  }
-  .periph-card-desc {
-    font-size: 12px;
-    color: var(--text-muted);
-    margin-bottom: 8px;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    line-height: 1.4;
-  }
-  .periph-card-stats {
-    display: flex;
-    gap: 12px;
-    font-size: 11px;
-    color: var(--text-dim);
-  }
-  .periph-card-stats span {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .periph-card-stats .icon {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--accent);
-  }
-
-  /* 关联信息面板 */
-  .relations-panel {
-    padding: 12px;
-    border-top: 1px solid var(--border-color);
-    display: none;
-    background: var(--bg-panel);
-    max-height: 40%;
-    overflow-y: auto;
-  }
-  .relations-panel.active { display: block; }
-  .relations-title {
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-dim);
-    margin-bottom: 8px;
-  }
-
-  /* AI助手面板 */
-  .ai-panel {
-    width: 280px;
-    background: var(--bg-secondary);
-    display: flex;
-    flex-direction: column;
-    border-left: 1px solid var(--border-color);
-    overflow: hidden;
-  }
-  .ai-panel-header {
-    padding: 10px 14px;
-    border-bottom: 1px solid var(--border-color);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    background: rgba(102,126,234,0.08);
-    cursor: pointer;
-  }
-  .ai-logo {
-    font-size: 16px;
-  }
-  .ai-panel-title {
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text-primary);
-    flex: 1;
-  }
-  .ai-toggle {
-    font-size: 10px;
-    color: var(--text-faint);
-    background: none;
-    border: none;
-    cursor: pointer;
-    padding: 2px 6px;
-    border-radius: 3px;
-    transition: all 0.2s;
-  }
-  .ai-toggle:hover { background: var(--bg-tertiary); }
-  .ai-panel-body {
-    flex: 1;
-    overflow-y: auto;
-    padding: 10px;
-    display: block;
-  }
-  .ai-panel-body.collapsed {
-    display: none;
-  }
-  .ai-search-box {
-    display: flex;
-    gap: 4px;
-    margin-bottom: 10px;
-  }
-  .ai-search-box input {
-    flex: 1;
-    padding: 6px 10px;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    font-size: 12px;
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-    outline: none;
-  }
-  .ai-search-box input:focus { border-color: var(--accent); }
-  .ai-search-btn {
-    padding: 0 12px;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    background: var(--bg-tertiary);
-    cursor: pointer;
-    font-size: 14px;
-    transition: all 0.2s;
-  }
-  .ai-search-btn:hover { background: var(--bg-elevated); }
-  .ai-pdf-selector {
-    margin-bottom: 10px;
-  }
-  .ai-pdf-selector select {
-    width: 100%;
-    padding: 6px 10px;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    font-size: 11px;
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-    outline: none;
-    cursor: pointer;
-  }
-  .ai-results {
-    font-size: 12px;
-  }
-  .ai-result-item {
-    padding: 8px;
-    background: var(--bg-tertiary);
-    border-radius: 6px;
-    margin-bottom: 6px;
-    cursor: pointer;
-    transition: all 0.2s;
-    border-left: 3px solid transparent;
-  }
-  .ai-result-item:hover {
-    background: var(--bg-elevated);
-    border-left-color: var(--accent);
-  }
-  .ai-result-title {
-    font-weight: 600;
-    color: var(--text-primary);
-    margin-bottom: 2px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .ai-result-meta {
-    font-size: 10px;
-    color: var(--text-faint);
-    display: flex;
-    gap: 8px;
-  }
-  .ai-result-page {
-    color: var(--color-warn);
-    font-family: "Consolas", monospace;
-  }
-  .ai-empty {
-    text-align: center;
-    color: var(--text-faint);
-    font-size: 11px;
-    padding: 20px 10px;
-  }
-  .ai-loading {
-    text-align: center;
-    color: var(--text-muted);
-    font-size: 11px;
-    padding: 15px;
-  }
-  .relation-item {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 8px;
-    background: var(--bg-tertiary);
-    border-radius: 6px;
-    margin-bottom: 4px;
-    font-size: 12px;
-  }
-  .relation-arrow {
-    color: var(--accent);
-    font-size: 14px;
-  }
-  .relation-target {
-    color: var(--text-primary);
-    font-weight: 500;
-  }
-  .relation-type {
-    font-size: 10px;
-    color: var(--text-muted);
-    background: var(--bg-darker);
-    padding: 2px 6px;
-    border-radius: 4px;
-    margin-left: auto;
-  }
-
-  /* ========== 视图3: 引脚视图 ========== */
-  .view-pin {
-    display: flex;
-    flex: 1;
-    overflow: hidden;
-    display: none;
-  }
-  .pin-svg-panel {
-    flex: 1;
-    overflow: auto;
-    background: var(--bg-panel);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 20px;
-  }
-  .pin-svg-header {
-    width: 100%;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 12px;
-    flex-shrink: 0;
-  }
-  .pin-svg-title {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--text-secondary);
-  }
-  .pin-legend {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-  .pin-legend-item {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 10px;
-    color: var(--text-muted);
-  }
-  .pin-legend-dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 3px;
-  }
-  .pin-svg-wrap {
-    flex-shrink: 0;
-  }
-  .pin-svg-wrap svg {
-    display: block;
-  }
-  .pin-svg-pin {
-    cursor: pointer;
-    transition: opacity 0.15s;
-  }
-  .pin-svg-pin:hover { opacity: 0.8; }
-  .pin-svg-pin.dim { opacity: 0.25; }
-  .pin-svg-label {
-    font-family: "Consolas", monospace;
-    font-size: 9px;
-    pointer-events: none;
-    user-select: none;
-  }
-  .pin-svg-num {
-    font-family: "Consolas", monospace;
-    font-size: 7px;
-    fill: var(--text-faint);
-    pointer-events: none;
-    user-select: none;
-  }
-
-  /* 引脚详情面板 */
-  .pin-detail-panel {
-    width: 320px;
-    background: var(--bg-secondary);
-    border-left: 1px solid var(--border-color);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-  }
-  .pin-detail-header {
-    padding: 14px 16px;
-    border-bottom: 1px solid var(--border-color);
-    flex-shrink: 0;
-  }
-  .pin-detail-name {
-    font-size: 20px;
-    font-weight: 700;
-    font-family: "Consolas", monospace;
-    color: var(--text-bright);
-    margin-bottom: 4px;
-  }
-  .pin-detail-type {
-    font-size: 11px;
-    padding: 3px 8px;
-    border-radius: 4px;
-    font-weight: 600;
-    display: inline-block;
-  }
-  .pin-detail-desc {
-    font-size: 12px;
-    color: var(--text-muted);
-    margin-top: 8px;
-    line-height: 1.5;
-  }
-  .pin-detail-body {
-    flex: 1;
-    overflow-y: auto;
-    padding: 12px;
-  }
-  .pin-func-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  .pin-func-item {
-    background: var(--bg-tertiary);
-    border-radius: 8px;
-    padding: 10px 12px;
-    cursor: pointer;
-    transition: all 0.15s;
-    border: 1px solid transparent;
-  }
-  .pin-func-item:hover {
-    background: var(--bg-elevated);
-    border-color: var(--accent);
-  }
-  .pin-func-item.active {
-    background: rgba(102,126,234,0.12);
-    border-color: var(--accent);
-  }
-  .pin-func-name {
-    font-family: "Consolas", monospace;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text-primary);
-  }
-  .pin-func-periph {
-    font-size: 10px;
-    color: var(--accent);
-    margin-top: 3px;
-  }
-  .pin-func-desc {
-    font-size: 11px;
-    color: var(--text-muted);
-    margin-top: 3px;
-  }
-  .pin-detail-empty {
-    text-align: center;
-    color: var(--text-faint);
-    font-size: 13px;
-    padding: 40px 16px;
-  }
-
-  /* 引脚类型颜色 */
-  .pin-type-power   { background: #f5576c; color: white; }
-  .pin-type-ground  { background: #555; color: white; }
-  .pin-type-gpio    { background: #667eea; color: white; }
-  .pin-type-reset   { background: #f59e0b; color: white; }
-  .pin-type-clock   { background: #43e97b; color: white; }
-  .pin-type-debug   { background: #f093fb; color: white; }
-  .pin-type-analog  { background: #4facfe; color: white; }
-  .pin-type-boot    { background: #fa709a; color: white; }
-
-  /* 滚动条 */
-  ::-webkit-scrollbar { width: 6px; height: 6px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 3px; }
-  ::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-hover); }
-
-  /* ========== 视图4: AI对话视图 ========== */
-  .view-chat {
-    display: flex;
-    flex: 1;
-    overflow: hidden;
-    flex-direction: column;
-    background: var(--bg-panel);
-    display: none;
-  }
-
-  /* ========== AI 对话视图：左右分栏 ========== */
-  .chat-split {
-    flex: 1;
-    display: flex;
-    overflow: hidden;
-    gap: 1px;
-    background: var(--border-color);
-  }
-  .chat-pdf-panel {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    background: var(--bg-panel);
-    overflow: hidden;
-    min-width: 0;
-  }
-  .chat-pdf-header {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 14px;
-    background: var(--bg-secondary);
-    border-bottom: 1px solid var(--border-color);
-    flex-shrink: 0;
-  }
-  .chat-pdf-title {
-    flex: 1;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-primary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .chat-pdf-pageinfo {
-    font-size: 11px;
-    color: var(--text-secondary);
-    white-space: nowrap;
-    background: var(--bg-tertiary);
-    padding: 2px 8px;
-    border-radius: 4px;
-  }
-  .chat-pdf-body {
-    flex: 1;
-    overflow-y: auto;
-    overflow-x: auto;
-    padding: 12px;
-    background: var(--bg-primary);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 8px;
-    position: relative;
-  }
-  .chat-pdf-empty {
-    color: var(--text-faint);
-    font-size: 13px;
-    text-align: center;
-    padding: 80px 20px;
-  }
-  .chat-pdf-empty-icon {
-    font-size: 48px;
-    margin-bottom: 12px;
-  }
-  .chat-pdf-page {
-    position: relative;
-    border: 1px solid var(--border-color);
-    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
-    background: white;
-    line-height: 0;
-  }
-  .chat-pdf-page canvas {
-    display: block;
-    width: 100%;
-    height: auto;
-  }
-  .chat-pdf-page-loading {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: var(--text-faint);
-    font-size: 12px;
-    pointer-events: none;
-  }
-  .chat-pdf-page-num {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    background: rgba(0,0,0,0.6);
-    color: white;
-    font-size: 10px;
-    padding: 2px 6px;
-    border-radius: 3px;
-    pointer-events: none;
-  }
-  .chat-pdf-page.highlight {
-    outline: 3px solid var(--accent);
-    outline-offset: 2px;
-  }
-  .chat-ai-panel {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    background: var(--bg-panel);
-    overflow: hidden;
-    min-width: 0;
-  }
-
-  /* ========== Markdown 渲染样式 ========== */
-  /* V6.4: 美化 Markdown 渲染——清晰层级 + 代码块语法高亮感 + 表格条纹 + 打字机过渡 */
-  .chat-answer {
-    font-size: 13.5px;
-    line-height: 1.75;
-    color: var(--text-primary);
-    word-break: break-word;
-  }
-  .chat-answer > *:first-child { margin-top: 0; }
-  .chat-answer > *:last-child { margin-bottom: 0; }
-  .chat-answer p { margin: 0 0 10px 0; }
-  .chat-answer h1, .chat-answer h2, .chat-answer h3,
-  .chat-answer h4, .chat-answer h5, .chat-answer h6 {
-    margin: 16px 0 8px 0;
-    font-weight: 600;
-    color: var(--text-primary);
-    line-height: 1.4;
-    letter-spacing: 0.2px;
-  }
-  .chat-answer h1 {
-    font-size: 18px;
-    padding-bottom: 6px;
-    border-bottom: 2px solid var(--border-color);
-  }
-  .chat-answer h2 {
-    font-size: 16px;
-    padding-bottom: 4px;
-    border-bottom: 1px solid var(--border-color);
-  }
-  .chat-answer h3 { font-size: 15px; }
-  .chat-answer h4 { font-size: 14px; color: var(--text-secondary); }
-  .chat-answer h5, .chat-answer h6 { font-size: 13px; color: var(--text-secondary); }
-  .chat-answer ul, .chat-answer ol {
-    margin: 8px 0;
-    padding-left: 24px;
-  }
-  .chat-answer li { margin: 4px 0; }
-  .chat-answer li > p { margin: 0 0 4px 0; }
-  .chat-answer ul li::marker { color: var(--accent); }
-  .chat-answer ol li::marker { color: var(--accent); font-weight: 600; }
-  .chat-answer code {
-    background: var(--bg-tertiary);
-    color: var(--accent);
-    padding: 2px 6px;
-    border-radius: 4px;
-    font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
-    font-size: 12.5px;
-    border: 1px solid var(--border-color);
-  }
-  .chat-answer pre {
-    background: #1e1e2e;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    padding: 12px 14px;
-    overflow-x: auto;
-    margin: 10px 0;
-    position: relative;
-  }
-  .chat-answer pre::before {
-    content: '';
-    position: absolute;
-    top: 8px;
-    left: 12px;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #ff5f56;
-    box-shadow: 16px 0 0 #ffbd2e, 32px 0 0 #27c93f;
-  }
-  .chat-answer pre code {
-    background: transparent;
-    color: #cdd6f4;
-    padding: 16px 0 0 0;
-    border: none;
-    font-size: 12.5px;
-    line-height: 1.6;
-    display: block;
-  }
-  .chat-answer blockquote {
-    border-left: 3px solid var(--accent);
-    padding: 8px 14px;
-    margin: 10px 0;
-    background: var(--bg-secondary);
-    color: var(--text-secondary);
-    border-radius: 0 6px 6px 0;
-  }
-  .chat-answer blockquote p { margin: 0; }
-  .chat-answer table {
-    border-collapse: collapse;
-    margin: 10px 0;
-    font-size: 12.5px;
-    width: 100%;
-    border-radius: 6px;
-    overflow: hidden;
-    box-shadow: 0 0 0 1px var(--border-color);
-  }
-  .chat-answer th, .chat-answer td {
-    border: 1px solid var(--border-color);
-    padding: 7px 12px;
-    text-align: left;
-  }
-  .chat-answer th {
-    background: var(--bg-secondary);
-    font-weight: 600;
-    color: var(--text-primary);
-  }
-  .chat-answer tbody tr:nth-child(even) {
-    background: var(--bg-secondary);
-  }
-  .chat-answer tbody tr:hover {
-    background: var(--bg-tertiary);
-  }
-  .chat-answer a {
-    color: var(--accent);
-    text-decoration: none;
-    border-bottom: 1px dashed var(--accent);
-  }
-  .chat-answer a:hover { text-decoration: none; border-bottom-style: solid; }
-  .chat-answer hr {
-    border: none;
-    border-top: 1px solid var(--border-color);
-    margin: 14px 0;
-  }
-  .chat-answer strong { font-weight: 600; color: var(--text-primary); }
-  .chat-answer em { color: var(--text-secondary); }
-  .chat-answer .page-link {
-    color: var(--accent);
-    background: var(--bg-tertiary);
-    padding: 1px 7px;
-    border-radius: 4px;
-    cursor: pointer;
-    border: 1px solid var(--accent);
-    font-size: 11px;
-    display: inline-block;
-    margin: 0 2px;
-    transition: all 0.15s;
-    font-weight: 500;
-  }
-  .chat-answer .page-link:hover {
-    background: var(--accent);
-    color: white;
-    transform: translateY(-1px);
-    box-shadow: 0 2px 6px rgba(0,0,0,0.15);
-  }
-  /* V6.4.1: 流式过程 token 样式——保留换行，防止白屏 */
-  .chat-answer-stream-token {
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-  /* V6.4.1: 流式过程中 chat-answer 容器保持最小高度，避免内容为空时塌陷 */
-  .chat-answer:empty::before,
-  .chat-answer:not(:has(*))::before {
-    content: '';
-    display: inline-block;
-  }
-
-  .chat-toolbar {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 16px;
-    background: var(--bg-secondary);
-    border-bottom: 1px solid var(--border-color);
-    flex-shrink: 0;
-  }
-  .chat-toolbar-label {
-    font-size: 12px;
-    color: var(--text-secondary);
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  #chatPdfSelector {
-    flex: 1;
-    max-width: 360px;
-    padding: 6px 10px;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-    font-size: 12px;
-    outline: none;
-    cursor: pointer;
-  }
-  #chatPdfSelector:focus { border-color: var(--accent); }
-  .chat-clear-btn {
-    padding: 6px 14px;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    background: var(--bg-tertiary);
-    color: var(--text-secondary);
-    font-size: 12px;
-    cursor: pointer;
-    transition: all 0.2s;
-    white-space: nowrap;
-  }
-  .chat-clear-btn:hover {
-    background: var(--color-danger);
-    color: white;
-    border-color: var(--color-danger);
-  }
-
-  .chat-messages {
-    flex: 1;
-    overflow-y: auto;
-    padding: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  .chat-empty {
-    text-align: center;
-    color: var(--text-faint);
-    font-size: 14px;
-    padding: 60px 20px;
-  }
-  .chat-empty-icon {
-    font-size: 48px;
-    margin-bottom: 12px;
-  }
-
-  .chat-msg {
-    display: flex;
-    flex-direction: column;
-    max-width: 80%;
-    word-wrap: break-word;
-  }
-  .chat-msg.user {
-    align-self: flex-end;
-    align-items: flex-end;
-  }
-  .chat-msg.assistant {
-    align-self: flex-start;
-    align-items: flex-start;
-  }
-
-  .chat-bubble {
-    padding: 10px 14px;
-    border-radius: 12px;
-    font-size: 13px;
-    line-height: 1.6;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-  .chat-msg.user .chat-bubble {
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    color: white;
-    border-bottom-right-radius: 4px;
-  }
-  .chat-msg.assistant .chat-bubble {
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-    border-bottom-left-radius: 4px;
-    border: 1px solid var(--border-color);
-  }
-
-  .chat-thinking {
-    margin-top: 6px;
-    border: 1px dashed var(--border-color);
-    border-radius: 8px;
-    overflow: hidden;
-    font-size: 11px;
-    background: var(--bg-secondary);
-    width: 100%;
-    max-width: 560px;
-  }
-  .chat-thinking-header {
-    padding: 6px 10px;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--text-muted);
-    user-select: none;
-    background: rgba(102,126,234,0.05);
-  }
-  .chat-thinking-header:hover { background: rgba(102,126,234,0.12); }
-  .chat-thinking-toggle {
-    font-size: 9px;
-    transition: transform 0.2s;
-  }
-  .chat-thinking.expanded .chat-thinking-toggle { transform: rotate(90deg); }
-  .chat-thinking-body {
-    display: none;
-    padding: 8px 10px;
-    color: var(--text-muted);
-    max-height: 240px;
-    overflow-y: auto;
-    white-space: pre-wrap;
-    line-height: 1.5;
-  }
-  .chat-thinking.expanded .chat-thinking-body { display: block; }
-  .chat-thinking-step {
-    margin-bottom: 6px;
-    padding-bottom: 6px;
-    border-bottom: 1px dotted var(--border-soft);
-  }
-  .chat-thinking-step:last-child {
-    border-bottom: none;
-    margin-bottom: 0;
-    padding-bottom: 0;
-  }
-  .chat-thinking-step-label {
-    font-weight: 600;
-    color: var(--accent);
-    margin-bottom: 2px;
-  }
-
-  .chat-answer {
-    margin-top: 6px;
-    padding: 10px 14px;
-    background: var(--bg-tertiary);
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
-    border-bottom-left-radius: 4px;
-    font-size: 13px;
-    line-height: 1.7;
-    color: var(--text-primary);
-    white-space: pre-wrap;
-    word-break: break-word;
-    width: 100%;
-    max-width: 560px;
-  }
-  .chat-answer .page-link {
-    color: var(--accent);
-    cursor: pointer;
-    text-decoration: underline;
-    font-weight: 600;
-  }
-  .chat-answer .page-link:hover { text-decoration: none; opacity: 0.8; }
-
-  .chat-confidence {
-    margin-top: 8px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 11px;
-    width: 100%;
-    max-width: 560px;
-  }
-  .chat-confidence-label { color: var(--text-muted); }
-  .chat-confidence-bar {
-    flex: 1;
-    height: 6px;
-    background: var(--bg-secondary);
-    border-radius: 3px;
-    overflow: hidden;
-  }
-  .chat-confidence-fill {
-    height: 100%;
-    border-radius: 3px;
-    transition: width 0.5s ease;
-  }
-  .chat-confidence-fill.high { background: linear-gradient(90deg, #43e97b, #38bdf8); }
-  .chat-confidence-fill.medium { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
-  .chat-confidence-fill.low { background: linear-gradient(90deg, #f5576c, #f87171); }
-  .chat-confidence-value {
-    font-weight: 700;
-    font-family: "Consolas", monospace;
-    color: var(--text-primary);
-    min-width: 32px;
-  }
-  .chat-confidence-badge {
-    padding: 2px 8px;
-    border-radius: 12px;
-    font-size: 10px;
-    font-weight: 600;
-  }
-  .chat-confidence-badge.high { background: rgba(67,233,123,0.15); color: #4ade80; }
-  .chat-confidence-badge.medium { background: rgba(245,158,11,0.15); color: #fbbf24; }
-  .chat-confidence-badge.low { background: rgba(245,87,108,0.15); color: #f87171; }
-
-  .chat-verification {
-    margin-top: 6px;
-    padding: 8px 12px;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    font-size: 11px;
-    color: var(--text-secondary);
-    width: 100%;
-    max-width: 560px;
-  }
-  .chat-verification-row {
-    display: flex;
-    gap: 12px;
-    margin-bottom: 4px;
-  }
-  .chat-verification-row:last-child { margin-bottom: 0; }
-  .chat-verification-label { color: var(--text-muted); }
-  .chat-verification-value { font-weight: 600; color: var(--text-primary); }
-  .chat-verification-value.verified { color: #4ade80; }
-  .chat-verification-value.unverified { color: #f87171; }
-  .chat-verification-value.cross { color: #38bdf8; }
-  .chat-verification-issues {
-    margin-top: 6px;
-    padding-top: 6px;
-    border-top: 1px dashed var(--border-soft);
-    color: #f59e0b;
-    font-size: 10px;
-  }
-
-  .chat-decompose {
-    margin-top: 6px;
-    padding: 8px 12px;
-    background: rgba(56,189,248,0.08);
-    border: 1px solid rgba(56,189,248,0.2);
-    border-radius: 8px;
-    font-size: 11px;
-    width: 100%;
-    max-width: 560px;
-  }
-  .chat-decompose-title {
-    color: #38bdf8;
-    font-weight: 600;
-    margin-bottom: 6px;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .chat-decompose-tasks {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-  }
-  .chat-decompose-task {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 8px;
-    background: rgba(15,23,42,0.5);
-    border-radius: 4px;
-  }
-  .chat-decompose-agent {
-    font-weight: 700;
-    font-size: 10px;
-    padding: 1px 6px;
-    border-radius: 3px;
-    text-transform: uppercase;
-  }
-  .chat-decompose-agent.pdf { background: rgba(245,158,11,0.2); color: #fbbf24; }
-  .chat-decompose-agent.json { background: rgba(67,233,123,0.2); color: #4ade80; }
-  .chat-decompose-query { flex: 1; color: var(--text-primary); }
-  .chat-decompose-reason { font-size: 10px; color: var(--text-muted); }
-
-  .chat-specialist-call {
-    margin-top: 4px;
-    padding: 6px 10px;
-    background: rgba(124,58,237,0.08);
-    border-left: 3px solid #7c3aed;
-    border-radius: 0 6px 6px 0;
-    font-size: 11px;
-    color: var(--text-secondary);
-    width: 100%;
-    max-width: 560px;
-  }
-  .chat-specialist-call .agent-tag {
-    font-weight: 700;
-    text-transform: uppercase;
-    margin-right: 6px;
-  }
-  .chat-specialist-call .query-text { color: var(--text-primary); }
-
-  .chat-specialist-result {
-    margin-top: 4px;
-    padding: 6px 10px;
-    background: rgba(34,197,94,0.06);
-    border-left: 3px solid #22c55e;
-    border-radius: 0 6px 6px 0;
-    font-size: 11px;
-    color: var(--text-secondary);
-    width: 100%;
-    max-width: 560px;
-  }
-  .chat-specialist-result .score {
-    font-family: "Consolas", monospace;
-    color: #22c55e;
-    font-weight: 700;
-  }
-
-  .chat-sources {
-    margin-top: 8px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    width: 100%;
-    max-width: 560px;
-  }
-  .chat-source-card {
-    padding: 6px 10px;
-    background: var(--bg-secondary);
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    font-size: 11px;
-    color: var(--text-secondary);
-    cursor: pointer;
-    transition: all 0.2s;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .chat-source-card:hover {
-    border-color: var(--accent);
-    background: rgba(102,126,234,0.08);
-    color: var(--text-primary);
-  }
-  .chat-source-card-title {
-    font-weight: 600;
-  }
-  .source-page-jumps {
-    display: inline-flex;
-    gap: 3px;
-    margin-left: 4px;
-    flex-wrap: wrap;
-  }
-  .source-page-jump {
-    display: inline-block;
-    padding: 1px 6px;
-    background: rgba(102,126,234,0.12);
-    border: 1px solid rgba(102,126,234,0.35);
-    border-radius: 3px;
-    color: var(--accent);
-    font-weight: 600;
-    cursor: pointer;
-    font-size: 10px;
-    line-height: 1.4;
-  }
-  .source-page-jump:hover {
-    background: rgba(102,126,234,0.28);
-    border-color: var(--accent);
-  }
-
-  .chat-loading-dots {
-    display: inline-flex;
-    gap: 3px;
-    align-items: center;
-  }
-  .chat-loading-dots span {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: var(--text-muted);
-    animation: chatDotBlink 1.4s infinite both;
-  }
-  .chat-loading-dots span:nth-child(2) { animation-delay: 0.2s; }
-  .chat-loading-dots span:nth-child(3) { animation-delay: 0.4s; }
-  @keyframes chatDotBlink {
-    0%, 80%, 100% { opacity: 0.3; }
-    40% { opacity: 1; }
-  }
-
-  .chat-input-area {
-    display: flex;
-    gap: 10px;
-    padding: 14px 16px;
-    background: var(--bg-secondary);
-    border-top: 1px solid var(--border-color);
-    flex-shrink: 0;
-  }
-  #chatInput {
-    flex: 1;
-    padding: 10px 14px;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-    font-size: 13px;
-    outline: none;
-    resize: none;
-    max-height: 120px;
-    font-family: inherit;
-  }
-  #chatInput:focus { border-color: var(--accent); }
-  #chatSendBtn {
-    padding: 0 22px;
-    border: none;
-    border-radius: 8px;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    color: white;
-    font-size: 13px;
-    cursor: pointer;
-    font-weight: 600;
-    transition: all 0.2s;
-    white-space: nowrap;
-  }
-  #chatSendBtn:hover { opacity: 0.9; }
-  #chatSendBtn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
-
-  /* ========== PDF查看器（全屏弹窗） ========== */
-  .pdf-viewer-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0,0,0,0.6);
-    z-index: 2000;
-    display: none;
-    align-items: center;
-    justify-content: center;
-  }
-  .pdf-viewer-overlay.show { display: flex; }
-  .pdf-viewer-modal {
-    width: 90vw;
-    height: 90vh;
-    background: var(--bg-panel);
-    border-radius: 12px;
-    border: 1px solid var(--border-color);
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
-  }
-  .pdf-viewer-header {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 16px;
-    background: var(--bg-secondary);
-    border-bottom: 1px solid var(--border-color);
-    flex-shrink: 0;
-  }
-  .pdf-viewer-title {
-    flex: 1;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text-primary);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .pdf-viewer-pageinfo {
-    font-size: 12px;
-    color: var(--text-secondary);
-    white-space: nowrap;
-  }
-  .pdf-viewer-close {
-    width: 30px;
-    height: 30px;
-    border: none;
-    border-radius: 6px;
-    background: var(--bg-tertiary);
-    color: var(--text-secondary);
-    font-size: 18px;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.2s;
-  }
-  .pdf-viewer-close:hover {
-    background: var(--color-danger);
-    color: white;
-  }
-  .pdf-viewer-body {
-    flex: 1;
-    overflow: auto;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 16px;
-    background: var(--bg-primary);
-    gap: 8px;
-  }
-  #pdfCanvas {
-    border: 1px solid var(--border-color);
-    box-shadow: 0 4px 16px rgba(0,0,0,0.2);
-    background: white;
-  }
-  .pdf-viewer-empty {
-    color: var(--text-faint);
-    font-size: 14px;
-    text-align: center;
-    padding: 60px 20px;
-  }
-  .pdf-viewer-footer {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    padding: 10px 16px;
-    background: var(--bg-secondary);
-    border-top: 1px solid var(--border-color);
-    flex-shrink: 0;
-  }
-  .pdf-nav-btn {
-    padding: 6px 14px;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    background: var(--bg-tertiary);
-    color: var(--text-secondary);
-    font-size: 12px;
-    cursor: pointer;
-    transition: all 0.2s;
-  }
-  .pdf-nav-btn:hover:not(:disabled) {
-    background: var(--accent);
-    color: white;
-    border-color: var(--accent);
-  }
-  .pdf-nav-btn:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
-  #pdfPageInput {
-    width: 60px;
-    padding: 6px 8px;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    background: var(--bg-tertiary);
-    color: var(--text-primary);
-    font-size: 12px;
-    text-align: center;
-    outline: none;
-  }
-  #pdfPageInput:focus { border-color: var(--accent); }
-</style>
-</head>
-<body>
-<div class="navbar">
-  <div class="navbar-left">
-    <div class="navbar-title">寄存器可视化工具</div>
-    <div class="navbar-buttons">
-      <button class="nav-btn active" data-view="peripheral">外设树视图</button>
-      <button class="nav-btn" data-view="address">地址空间视图</button>
-      <button class="nav-btn" data-view="pin">引脚视图</button>
-      <button class="nav-btn" data-view="chat">AI 对话</button>
-    </div>
-  </div>
-  <div class="navbar-right">
-    <select id="chipSelector" onchange="loadChipData(this.value)"></select>
-    <button class="upload-pdf-btn" onclick="showUploadDialog()">📤 导入文件</button>
-    <button class="llm-settings-btn" onclick="showLlmSettingsDialog()">⚙️ API 设置</button>
-  </div>
-</div>
-
-<div class="upload-dialog" id="uploadDialog">
-  <div class="upload-dialog-mask" onclick="hideUploadDialog()"></div>
-  <div class="upload-dialog-body">
-    <div class="upload-dialog-header">
-      <h3>导入数据</h3>
-      <button class="upload-dialog-close" onclick="hideUploadDialog()">×</button>
-    </div>
-    <div class="upload-tabs">
-      <button class="upload-tab active" data-tab="pdf" onclick="switchUploadTab('pdf')">📘 参考手册 RM</button>
-      <button class="upload-tab" data-tab="ds" onclick="switchUploadTab('ds')">📐 数据手册 DS</button>
-      <button class="upload-tab" data-tab="svd" onclick="switchUploadTab('svd')">🔧 SVD 文件</button>
-    </div>
-    <!-- V6: 芯片名输入（用于归档到 data/chips/{chip}/） -->
-    <div class="upload-chip-input" style="padding:10px 16px;background:var(--bg-secondary);border-bottom:1px solid var(--border-color);display:flex;align-items:center;gap:10px;">
-      <label for="uploadChipName" style="font-size:12px;color:var(--text-secondary);font-weight:600;white-space:nowrap;">🏷️ 芯片名:</label>
-      <input type="text" id="uploadChipName" placeholder="留空则从文件名自动推断（如 STM32F103xx）"
-             style="flex:1;padding:6px 10px;border:1px solid var(--border-color);border-radius:4px;background:var(--bg-tertiary);color:var(--text-primary);font-size:12px;">
-      <span id="uploadChipHint" style="font-size:11px;color:var(--text-faint);">用于归档到 data/chips/{chip}/</span>
-    </div>
-    <div class="upload-tab-content" id="tabPdf">
-      <div class="upload-mode-selector">
-        <label>
-          <input type="radio" name="parseMode" value="llm" checked>
-          <span>🧠 AI智能模式</span>
-          <span class="mode-desc">基于LLM解析，自动提取中英文对照、修正寄存器位宽</span>
-        </label>
-      </div>
-      <div class="upload-dropzone" id="uploadDropzone">
-        <div class="upload-icon">📘</div>
-        <div class="upload-title">拖拽参考手册 PDF 到这里</div>
-        <div class="upload-subtitle">或点击选择文件</div>
-        <div class="upload-formats">参考手册（RM）：寄存器、外设、GPIO 复用映射</div>
-        <input type="file" id="uploadFileInput" accept=".pdf" style="display:none;" onchange="handleFileSelect(event)">
-      </div>
-    </div>
-    <div class="upload-tab-content" id="tabDs" style="display:none;">
-      <div class="upload-dropzone" id="uploadDropzoneDs">
-        <div class="upload-icon">📐</div>
-        <div class="upload-title">拖拽数据手册 PDF 到这里</div>
-        <div class="upload-subtitle">或点击选择文件</div>
-        <div class="upload-formats">数据手册（DS）：封装引脚、电气参数、机械尺寸</div>
-        <input type="file" id="uploadDsInput" accept=".pdf" style="display:none;" onchange="handleDsFileSelect(event)">
-      </div>
-    </div>
-    <div class="upload-tab-content" id="tabSvd" style="display:none;">
-      <div class="upload-dropzone" id="uploadDropzoneSvd">
-        <div class="upload-icon">🔧</div>
-        <div class="upload-title">拖拽 SVD / JSON 文件到这里</div>
-        <div class="upload-subtitle">或点击选择文件</div>
-        <div class="upload-formats">支持 .svd 和 .svd.json 格式</div>
-        <input type="file" id="uploadSvdInput" accept=".svd,.json,.xml" style="display:none;" onchange="handleSvdFileSelect(event)">
-      </div>
-    </div>
-    <div class="upload-progress" id="uploadProgress" style="display:none;">
-      <div class="progress-title" id="progressTitle">正在上传...</div>
-      <div class="progress-bar">
-        <div class="progress-fill" id="progressFill"></div>
-      </div>
-      <div class="progress-text" id="progressText">0%</div>
-      <div class="progress-logs" id="progressLogs">
-        <div class="logs-header">
-          <span>📋 解析日志</span>
-          <button class="logs-toggle" onclick="toggleLogs()" id="logsToggleBtn">展开</button>
-        </div>
-        <div class="logs-content" id="logsContent"></div>
-      </div>
-      <div class="error-details" id="errorDetails"></div>
-      <button class="error-retry-btn" id="errorRetryBtn" onclick="retryParse()">重新解析</button>
-    </div>
-    <div class="upload-result" id="uploadResult" style="display:none;">
-      <div class="result-icon">✅</div>
-      <div class="result-title">解析完成！</div>
-      <div class="result-stats" id="resultStats"></div>
-      <button class="result-btn" onclick="applyParsedData()">应用到可视化</button>
-    </div>
-  </div>
-</div>
-
-<!-- LLM API 服务提供商设置对话框 -->
-<div class="llm-settings-dialog" id="llmSettingsDialog">
-  <div class="llm-settings-mask" onclick="hideLlmSettingsDialog()"></div>
-  <div class="llm-settings-body">
-    <div class="llm-settings-header">
-      <h3>⚙️ API 设置中心</h3>
-      <button class="llm-settings-close" onclick="hideLlmSettingsDialog()">×</button>
-    </div>
-
-    <!-- Tab 导航 -->
-    <div class="settings-tabs">
-      <button class="settings-tab active" data-tab="llm" onclick="switchSettingsTab('llm')">🤖 LLM</button>
-      <button class="settings-tab" data-tab="embedding" onclick="switchSettingsTab('embedding')">📐 嵌入</button>
-      <button class="settings-tab" data-tab="translation" onclick="switchSettingsTab('translation')">🌐 翻译</button>
-      <button class="settings-tab" data-tab="chips" onclick="switchSettingsTab('chips')">💾 文件管理</button>
-    </div>
-
-    <!-- Tab: LLM -->
-    <div class="settings-panel active" id="settingsPanelLlm">
-      <div class="llm-current-info" id="llmCurrentInfo">加载中...</div>
-      <div class="llm-form-group">
-        <label class="llm-form-label">选择 LLM 服务提供商</label>
-        <div id="llmProviderList"></div>
-      </div>
-      <div class="llm-form-group">
-        <label class="llm-form-label" for="llmModelSelect">模型</label>
-        <select class="llm-form-select" id="llmModelSelect">
-          <option value="">(从提供商列表选择后自动加载)</option>
-        </select>
-        <div class="llm-form-hint">不同模型精度和价格不同，推荐 deepseek-chat / gpt-4o-mini / glm-4-flash</div>
-      </div>
-      <div class="llm-form-group" id="customModelGroup" style="display:none;">
-        <label class="llm-form-label" for="llmCustomModelInput">自定义模型名</label>
-        <input type="text" class="llm-form-input" id="llmCustomModelInput" placeholder="例如：deepseek-v3-0324 / gpt-4-turbo / o1-preview">
-        <div class="llm-form-hint">填写后将覆盖上方下拉选择的模型。留空则使用下拉选择的模型。支持任意 OpenAI 兼容接口的模型名</div>
-      </div>
-      <div class="llm-form-group" id="apiKeyGroup">
-        <label class="llm-form-label" for="llmApiKeyInput">API Key</label>
-        <input type="password" class="llm-form-input" id="llmApiKeyInput" placeholder="留空表示保持当前 Key 不变">
-        <div class="llm-form-hint">⚠️ 仅保存在本地 .env 文件，不会上传到任何服务器</div>
-      </div>
-      <div class="llm-form-group" id="baseUrlGroup" style="display:none;">
-        <label class="llm-form-label" for="llmBaseUrlInput">API Base URL</label>
-        <input type="text" class="llm-form-input" id="llmBaseUrlInput" placeholder="https://api.openai.com/v1">
-      </div>
-      <div class="llm-form-actions">
-        <button class="llm-btn llm-btn-primary" onclick="saveLlmSettings()">保存 LLM 设置</button>
-      </div>
-    </div>
-
-    <!-- Tab: 嵌入 -->
-    <div class="settings-panel" id="settingsPanelEmbedding">
-      <div class="llm-current-info" id="embedCurrentInfo">加载中...</div>
-      <div class="llm-form-group">
-        <label class="llm-form-label">嵌入模式</label>
-        <select class="llm-form-select" id="embedModeSelect" onchange="onEmbedModeChange()">
-          <option value="local">本地模型（推荐，无需 API Key）</option>
-          <option value="api">在线 API</option>
-        </select>
-      </div>
-      <div class="llm-form-group" id="embedLocalModelGroup">
-        <label class="llm-form-label" for="embedLocalModelSelect">本地嵌入模型</label>
-        <select class="llm-form-select" id="embedLocalModelSelect">
-          <option value="BAAI/bge-m3">bge-m3（多语言，1024维，推荐 ⭐）</option>
-          <option value="BAAI/bge-small-zh-v1.5">bge-small-zh-v1.5（纯中文，512维，速度快）</option>
-          <option value="BAAI/bge-large-zh-v1.5">bge-large-zh-v1.5（中文，1024维）</option>
-          <option value="BAAI/bge-base-en-v1.5">bge-base-en-v1.5（英文专用，768维）</option>
-        </select>
-        <div class="llm-form-hint">💡 BGE-M3 支持中英文跨语言检索，中文提问可直接匹配英文手册。本地运行，CUDA 加速，无需 API Key</div>
-      </div>
-      <div class="llm-form-group" id="embedProviderGroup" style="display:none;">
-        <label class="llm-form-label">选择嵌入 API 提供商</label>
-        <div id="embedProviderList"></div>
-      </div>
-      <div class="llm-form-group" id="embedApiModelGroup" style="display:none;">
-        <label class="llm-form-label" for="embedApiModelSelect">嵌入模型</label>
-        <select class="llm-form-select" id="embedApiModelSelect">
-          <option value="">（选择提供商后自动加载）</option>
-        </select>
-        <div class="llm-form-hint">不同模型的向量维度不同，切换后需重建向量库</div>
-      </div>
-      <div class="llm-form-group" id="embedApiKeyGroup" style="display:none;">
-        <label class="llm-form-label" for="embedApiKeyInput">API Key</label>
-        <input type="password" class="llm-form-input" id="embedApiKeyInput" placeholder="留空则复用 LLM 的 Key">
-        <label style="margin-top:6px;display:flex;align-items:center;gap:4px;font-size:12px;">
-          <input type="checkbox" id="embedReuseLlmKey" checked> 复用 LLM 的 API Key（推荐）
-        </label>
-      </div>
-      <div class="llm-form-actions">
-        <button class="llm-btn llm-btn-primary" onclick="saveEmbeddingSettings()">保存嵌入设置</button>
-      </div>
-    </div>
-
-    <!-- Tab: 翻译 -->
-    <div class="settings-panel" id="settingsPanelTranslation">
-      <div class="llm-current-info" id="transCurrentInfo">加载中...</div>
-      <div class="llm-form-group">
-        <label class="llm-form-label">翻译模式</label>
-        <select class="llm-form-select" id="transModeSelect" onchange="onTransModeChange()">
-          <option value="llm">复用 LLM（推荐，无需额外配置）</option>
-          <option value="local">本地离线翻译（Opus-MT，零 API 成本）</option>
-          <option value="api">独立翻译 API</option>
-        </select>
-      </div>
-      <div class="llm-form-group" id="transLocalGroup" style="display:none;">
-        <label class="llm-form-label">本地翻译模型</label>
-        <div id="transLocalStatus" style="font-size:13px;color:var(--text-dim);margin-bottom:8px;">加载中...</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="llm-btn llm-btn-secondary" style="padding:6px 12px;font-size:13px;" onclick="downloadLocalTransModel('en-zh')">下载 英→中 模型</button>
-          <button class="llm-btn llm-btn-secondary" style="padding:6px 12px;font-size:13px;" onclick="downloadLocalTransModel('zh-en')">下载 中→英 模型</button>
-          <button class="llm-btn llm-btn-secondary" style="padding:6px 12px;font-size:13px;" onclick="refreshLocalTransStatus()">刷新状态</button>
-        </div>
-        <div class="llm-form-hint" style="margin-top:6px;">基于 Helsinki-NLP/opus-mt，每个方向约 300MB。首次下载建议设置 HF_ENDPOINT=https://hf-mirror.com 加速。下载完成后完全离线可用，GPU 加速。</div>
-      </div>
-      <div class="llm-form-group" id="transProviderGroup" style="display:none;">
-        <label class="llm-form-label">选择翻译提供商</label>
-        <select class="llm-form-select" id="transProviderSelect" onchange="onTransProviderChange()">
-          <option value="baidu">百度翻译</option>
-          <option value="deepl">DeepL</option>
-          <option value="youdao">有道翻译</option>
-          <option value="tencent">腾讯翻译君</option>
-        </select>
-      </div>
-      <div class="llm-form-group" id="transApiKeyGroup" style="display:none;">
-        <label class="llm-form-label" for="transApiKeyInput">API Key / App ID</label>
-        <input type="password" class="llm-form-input" id="transApiKeyInput" placeholder="翻译 API 的 Key">
-      </div>
-      <div class="llm-form-group" id="transApiSecretGroup" style="display:none;">
-        <label class="llm-form-label" for="transApiSecretInput">API Secret</label>
-        <input type="password" class="llm-form-input" id="transApiSecretInput" placeholder="翻译 API 的密钥（百度/有道/腾讯需要）">
-      </div>
-      <div class="llm-form-group">
-        <label class="llm-form-label" for="transTargetLangInput">目标语言</label>
-        <select class="llm-form-select" id="transTargetLangInput">
-          <option value="zh">中文</option>
-          <option value="en">英文</option>
-          <option value="ja">日文</option>
-        </select>
-      </div>
-      <div class="llm-form-actions">
-        <button class="llm-btn llm-btn-primary" onclick="saveTranslationSettings()">保存翻译设置</button>
-      </div>
-    </div>
-
-    <!-- Tab: 文件管理 -->
-    <div class="settings-panel" id="settingsPanelChips">
-      <div class="llm-current-info" id="chipsCurrentInfo">加载中...</div>
-      <div id="chipsListContainer" style="max-height:400px;overflow-y:auto;">
-        <!-- 动态渲染芯片列表 -->
-      </div>
-    </div>
-
-    <div class="llm-status" id="llmStatus" style="display:none;"></div>
-  </div>
-</div>
-
-<div class="app">
-  <!-- ========== 视图1: 外设树视图 ========== -->
-  <div class="view-peripheral" id="viewPeripheral">
-    <!-- 左侧外设树 -->
-    <div class="peripheral-sidebar">
-      <div class="peripheral-sidebar-header">外设列表</div>
-      <div class="peripheral-tree" id="peripheralTree"></div>
-    </div>
-
-    <!-- 中间寄存器列表 -->
-    <div class="reg-list-panel">
-      <div class="reg-list-header">
-        <span class="reg-list-title">寄存器</span>
-        <span class="reg-count" id="regCount">0</span>
-      </div>
-      <div class="reg-list-scroll" id="regList"></div>
-    </div>
-
-    <!-- 右侧寄存器详情 -->
-    <div class="reg-detail-panel">
-      <div class="detail-top">
-        <div class="detail-header">
-          <h2 id="regName">REG_NAME</h2>
-          <div class="detail-desc" id="regDesc">寄存器描述</div>
-        </div>
-        <div class="detail-meta" id="regMeta"></div>
-      </div>
-      <div class="detail-body">
-        <div class="bitfield-chart">
-          <div id="bitfieldChart"></div>
-        </div>
-        <div class="value-display">
-          <div class="value-item">
-            <div class="value-label">当前值 (HEX)</div>
-            <div class="value-hex" id="valueHex">0x00000000</div>
-          </div>
-          <div class="value-item">
-            <div class="value-label">当前值 (BIN)</div>
-            <div class="value-bin" id="valueBin">00000000</div>
-          </div>
-        </div>
-        <div class="bitfield-list">
-          <div class="bf-header">
-            <span>位域详情</span>
-            <span style="font-size:11px;color:var(--text-dim);">点击展开设置值</span>
-          </div>
-          <div id="bfList"></div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ========== 视图2: 地址空间视图 ========== -->
-  <div class="view-address" id="viewAddress">
-    <!-- 左侧地址表 -->
-    <div class="address-panel">
-      <div class="address-header">
-        <span class="address-title">地址映射</span>
-        <div class="address-filters">
-          <button class="filter-btn active" data-filter="all">全部</button>
-          <button class="filter-btn" data-filter="highlighted">关联高亮</button>
-          <button class="filter-btn" data-filter="selected">选中外设</button>
-        </div>
-        <div class="address-sort">
-          <button class="sort-btn active" data-sort="address" title="按地址排序">⇅ 地址</button>
-          <button class="sort-btn" data-sort="peripheral" title="按外设排序">▤ 外设</button>
-        </div>
-      </div>
-      <!-- 地址条可视化 -->
-      <div class="address-map">
-        <div class="address-map-track" id="addressMapTrack"></div>
-        <div class="address-map-scroll-indicator" id="addressMapIndicator"></div>
-      </div>
-      <div class="address-scroll" id="addressScroll"></div>
-    </div>
-
-    <!-- 右侧外设面板 -->
-    <div class="periph-panel">
-      <div class="periph-panel-header">
-        <span class="periph-panel-title">外设列表</span>
-        <span class="periph-panel-info" id="periphCount">0 个外设</span>
-      </div>
-      <div class="periph-panel-body" id="periphCards"></div>
-      <div class="relations-panel" id="relationsPanel">
-        <div class="relations-title">关联关系</div>
-        <div id="relationsList"></div>
-      </div>
-    </div>
-
-    <!-- AI助手面板 -->
-    <div class="ai-panel">
-      <div class="ai-panel-header">
-        <div class="ai-logo">🤖</div>
-        <span class="ai-panel-title">AI 助手</span>
-        <button class="ai-toggle" id="aiToggle">▼</button>
-      </div>
-      <div class="ai-panel-body" id="aiPanelBody">
-        <div class="ai-search-box">
-          <input type="text" id="aiSearchInput" placeholder="搜索数据手册章节...">
-          <button class="ai-search-btn" id="aiSearchBtn">🔍</button>
-        </div>
-        <div class="ai-pdf-selector">
-          <select id="aiPdfSelector">
-            <option value="">选择数据手册</option>
-          </select>
-        </div>
-        <div class="ai-results" id="aiResults"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ========== 视图3: 引脚视图 ========== -->
-  <div class="view-pin" id="viewPin">
-    <!-- 左侧 SVG 封装图 -->
-    <div class="pin-svg-panel">
-      <div class="pin-svg-header">
-        <span class="pin-svg-title" id="pinSvgTitle">芯片引脚图</span>
-        <div class="pin-legend" id="pinLegend"></div>
-      </div>
-      <div class="pin-svg-wrap" id="pinSvgWrap"></div>
-    </div>
-
-    <!-- 右侧引脚详情 -->
-    <div class="pin-detail-panel">
-      <div class="pin-detail-header" id="pinDetailHeader">
-        <div class="pin-detail-name">点击引脚查看详情</div>
-      </div>
-      <div class="pin-detail-body" id="pinDetailBody">
-        <div class="pin-detail-empty">选择左侧封装图上的引脚</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ========== 视图4: AI对话视图（左 PDF 右 AI 分栏） ========== -->
-  <div class="view-chat" id="viewChat">
-    <div class="chat-toolbar">
-      <span class="chat-toolbar-label">📄 数据手册:</span>
-      <select id="chatPdfSelector">
-        <option value="">加载中...</option>
-      </select>
-      <button class="chat-clear-btn" id="chatClearBtn">🗑️ 清空对话</button>
-    </div>
-    <div class="chat-split">
-      <!-- 左侧：PDF 连续滚动查看器 -->
-      <div class="chat-pdf-panel" id="chatPdfPanel">
-        <div class="chat-pdf-header">
-          <span class="chat-pdf-title" id="chatPdfTitle">未加载 PDF</span>
-          <span class="chat-pdf-pageinfo" id="chatPdfPageInfo">-</span>
-        </div>
-        <div class="chat-pdf-body" id="chatPdfBody">
-          <div class="chat-pdf-empty" id="chatPdfEmpty">
-            <div class="chat-pdf-empty-icon">📄</div>
-            <div>选择上方数据手册后，PDF 将在此显示</div>
-            <div style="font-size:12px;margin-top:8px;color:var(--text-dim);">支持滚动浏览，点击 AI 回答中的页码可跳转</div>
-          </div>
-        </div>
-      </div>
-      <!-- 右侧：AI 对话 -->
-      <div class="chat-ai-panel">
-        <div class="chat-messages" id="chatMessages">
-          <div class="chat-empty" id="chatEmpty">
-            <div class="chat-empty-icon">🤖</div>
-            <div>向 AI 助手提问关于芯片数据手册的问题</div>
-            <div style="font-size:12px;margin-top:8px;color:var(--text-dim);">例如：GPIOA 的基地址是多少？如何配置 USART1？</div>
-          </div>
-        </div>
-        <div class="chat-input-area">
-          <textarea id="chatInput" placeholder="输入问题，回车发送（Shift+回车换行）..." rows="1"></textarea>
-          <button id="chatSendBtn">发送</button>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- PDF查看器弹窗 -->
-<div class="pdf-viewer-overlay" id="pdfViewerOverlay">
-  <div class="pdf-viewer-modal">
-    <div class="pdf-viewer-header">
-      <span class="pdf-viewer-title" id="pdfViewerTitle">PDF 查看</span>
-      <span class="pdf-viewer-pageinfo" id="pdfViewerPageInfo">- / -</span>
-      <button class="pdf-viewer-close" id="pdfViewerClose">×</button>
-    </div>
-    <div class="pdf-viewer-body" id="pdfViewerBody">
-      <div class="pdf-viewer-empty" id="pdfViewerEmpty">暂无PDF加载</div>
-      <canvas id="pdfCanvas" style="display:none;"></canvas>
-    </div>
-    <div class="pdf-viewer-footer">
-      <button class="pdf-nav-btn" id="pdfPrevBtn">⬅ 上一页</button>
-      <input type="number" id="pdfPageInput" min="1" value="1">
-      <button class="pdf-nav-btn" id="pdfNextBtn">下一页 ➡</button>
-    </div>
-  </div>
-</div>
-
-<script>
 // ========== 全局状态 ==========
 let chipData = null;
 let currentPeriph = null;
 let currentReg = null;
 let currentRegValue = 0;
 let bitfieldChart = null;
+let _bitfieldResizeBound = false;
 let currentView = 'peripheral';
 let selectedPeriphName = null;
 let highlightedPeriphNames = [];
@@ -3447,7 +23,9 @@ let _taskStatus = 'idle';
 let _logsExpanded = false;
 let _lastLogCount = 0;
 let _pendingFile = null;
+let _pendingUploadType = '';
 const API_BASE = '';
+
 
 // ========== 颜色方案 ==========
 const BF_COLORS = [
@@ -3599,9 +177,7 @@ let chipFiles = [
 // 从后端拉取 data/samples/ 下的芯片文件列表，刷新下拉框
 async function loadChipFileList(selectPath) {
   try {
-    const resp = await fetch(`${API_BASE}/api/samples`);
-    if (!resp.ok) return;
-    const data = await resp.json();
+    const data = await fetchApiJson(`${API_BASE}/api/samples`);
     if (data.files && data.files.length > 0) {
       chipFiles = data.files;
     }
@@ -3792,7 +368,7 @@ function adaptSvdJsonToOldFormat(data) {
       series: data.device.series || '',
       core: data.device.core || '',
       width: data.device.width || 32,  // MCU数据总线位宽，作为寄存器默认位宽
-      description: data.device.description ? 
+      description: data.device.description ?
         (data.device.description.zh || data.device.description.en || '') : ''
     },
     peripherals: {},
@@ -3807,7 +383,7 @@ function adaptSvdJsonToOldFormat(data) {
     const oldPeriph = {
       name: p.name,
       base_address: p.base_address || 0,
-      description: p.description ? 
+      description: p.description ?
         (p.description.zh || p.description.en || '') : '',
       group: normalizeGroup(p.group_name || 'Other', p.name),
       registers: []
@@ -3817,7 +393,7 @@ function adaptSvdJsonToOldFormat(data) {
       const oldReg = {
         name: r.name,
         offset: r.address_offset || 0,
-        description: r.description ? 
+        description: r.description ?
           (r.description.zh || r.description.en || '') : '',
         access: r.access === 'read-write' ? 'RW' :
                 r.access === 'read-only' ? 'RO' :
@@ -3832,12 +408,12 @@ function adaptSvdJsonToOldFormat(data) {
           const oldBf = {
             name: f.name,
             bits: [f.bit_offset, f.bit_offset + f.bit_width - 1],
-            description: f.description ? 
+            description: f.description ?
               (f.description.zh || f.description.en || '') : '',
             access: f.access === 'read-write' ? 'RW' :
                     f.access === 'read-only' ? 'RO' :
-                    f.access === 'write-only' ? 'WO' : 
-                    (r.access === 'read-write' ? 'RW' : 
+                    f.access === 'write-only' ? 'WO' :
+                    (r.access === 'read-write' ? 'RW' :
                      r.access === 'read-only' ? 'RO' : 'WO'),
             reset_value: f.reset_value,
             enum_values: null
@@ -3846,7 +422,7 @@ function adaptSvdJsonToOldFormat(data) {
           if (f.enumerated_values && f.enumerated_values.length > 0) {
             oldBf.enum_values = {};
             f.enumerated_values.forEach(ev => {
-              const desc = ev.description ? 
+              const desc = ev.description ?
                 (ev.description.zh || ev.description.en || ev.name) : ev.name;
               oldBf.enum_values[ev.value.toString()] = desc;
             });
@@ -4013,7 +589,10 @@ function initApp() {
 }
 
 // ========== 视图切换 ==========
+let _viewSwitchInitialized = false;
 function initViewSwitch() {
+  if (_viewSwitchInitialized) return;
+  _viewSwitchInitialized = true;
   document.querySelectorAll('.nav-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
@@ -4080,6 +659,30 @@ function renderPeriphTree() {
   container.querySelectorAll('.periph-item').forEach(item => {
     item.addEventListener('click', () => selectPeripheral(item.dataset.name));
   });
+
+  const filter = document.getElementById('peripheralFilter');
+  if (filter && filter.value) filterPeripheralTree(filter.value);
+}
+
+function filterPeripheralTree(query) {
+  const container = document.getElementById('peripheralTree');
+  if (!container) return;
+  const needle = String(query || '').trim().toLowerCase();
+  let visibleCount = 0;
+  container.querySelectorAll('.empty-filter-result').forEach(el => el.remove());
+  container.querySelectorAll('.periph-group').forEach(group => {
+    let groupMatches = 0;
+    group.querySelectorAll('.periph-item').forEach(item => {
+      const matches = !needle || (item.dataset.name || '').toLowerCase().includes(needle);
+      item.style.display = matches ? '' : 'none';
+      if (matches) groupMatches += 1;
+    });
+    group.style.display = groupMatches ? '' : 'none';
+    visibleCount += groupMatches;
+  });
+  if (needle && visibleCount === 0) {
+    container.insertAdjacentHTML('beforeend', '<div class="empty-filter-result">没有匹配的外设</div>');
+  }
 }
 
 function selectPeripheral(name) {
@@ -4118,6 +721,28 @@ function renderRegList() {
   container.querySelectorAll('.reg-item').forEach(item => {
     item.addEventListener('click', () => selectRegister(item.dataset.name));
   });
+
+  const filter = document.getElementById('registerFilter');
+  if (filter && filter.value) filterRegisterList(filter.value);
+}
+
+function filterRegisterList(query) {
+  const container = document.getElementById('regList');
+  if (!container) return;
+  const needle = String(query || '').trim().toLowerCase();
+  const items = Array.from(container.querySelectorAll('.reg-item'));
+  let visibleCount = 0;
+  container.querySelectorAll('.empty-filter-result').forEach(el => el.remove());
+  items.forEach(item => {
+    const matches = !needle || item.textContent.toLowerCase().includes(needle);
+    item.style.display = matches ? '' : 'none';
+    if (matches) visibleCount += 1;
+  });
+  const count = document.getElementById('regCount');
+  if (count) count.textContent = needle ? `${visibleCount}/${items.length}` : items.length;
+  if (needle && visibleCount === 0) {
+    container.insertAdjacentHTML('beforeend', '<div class="empty-filter-result">没有匹配的寄存器</div>');
+  }
 }
 
 function selectRegister(name) {
@@ -4125,29 +750,48 @@ function selectRegister(name) {
   document.querySelectorAll('.reg-item').forEach(i => {
     i.classList.toggle('active', i.dataset.name === name);
   });
-  currentRegValue = currentReg.reset_value || 0;
+  currentRegValue = Number(currentReg.reset_value || 0) >>> 0;
   renderRegDetail();
 }
 
 function renderRegDetail() {
   const reg = currentReg;
+  const width = Number(reg.width || 32);
+  const baseAddress = Number(currentPeriph.base_address || 0);
+  const offset = Number(reg.offset || 0);
+  const absoluteAddress = baseAddress + offset;
   document.getElementById('regName').textContent = reg.name;
-  document.getElementById('regDesc').textContent = reg.description || '无描述';
+  document.getElementById('regDesc').textContent = reg.description || '暂无说明，可先从下方位域名称了解它控制的功能。';
 
-  const offsetStr = '0x' + reg.offset.toString(16).toUpperCase().padStart(2, '0');
-  const resetStr = '0x' + (reg.reset_value || 0).toString(16).toUpperCase().padStart(reg.width / 4, '0');
+  const baseStr = formatHex(baseAddress, 8);
+  const offsetStr = formatHex(offset, Math.max(2, Math.ceil(width / 8)));
+  const absoluteStr = formatHex(absoluteAddress, 8);
+  const resetStr = formatHex(Number(reg.reset_value || 0) >>> 0, Math.ceil(width / 4));
   const accessClass = getAccessClass(reg.access);
 
   document.getElementById('regMeta').innerHTML = `
-    <span class="meta-tag">偏移: ${offsetStr}</span>
-    <span class="meta-tag">位宽: ${reg.width} bit</span>
-    <span class="meta-tag ${accessClass}">${reg.access}</span>
-    <span class="meta-tag">复位值: ${resetStr}</span>
+    <span class="meta-tag">外设：${escapeHtml(currentPeriph.name || '—')}</span>
+    <span class="meta-tag">寄存器：${escapeHtml(reg.name || '—')}</span>
+    <span class="meta-tag ${accessClass}">${getAccessName(reg.access)}</span>
   `;
+  document.getElementById('regPurpose').textContent = reg.description ||
+    `${reg.name} 属于 ${currentPeriph.name} 外设。它的具体作用可结合下方位域名称和说明理解。`;
+  document.getElementById('regBaseAddress').textContent = baseStr;
+  document.getElementById('regOffsetValue').textContent = offsetStr;
+  document.getElementById('regAbsoluteAddress').textContent = absoluteStr;
+  document.getElementById('regAccessName').textContent = getAccessName(reg.access);
+  document.getElementById('regAccessHelp').textContent = accessDesc(reg.access);
+  document.getElementById('regResetValue').textContent = resetStr;
+  document.getElementById('regWidthValue').textContent = `${width} bit`;
 
   renderBitfieldChart();
   renderBitfieldList();
   updateValueDisplay();
+}
+
+function formatHex(value, digits) {
+  const numeric = Number(value || 0);
+  return '0x' + numeric.toString(16).toUpperCase().padStart(digits, '0');
 }
 
 function getAccessClass(access) {
@@ -4177,7 +821,7 @@ function getAccessIcon(access) {
 function accessDesc(access) {
   const a = (access || '').toLowerCase();
   if (a === 'ro' || a === 'read-only' || a === 'r') return '只读寄存器 - 只能读取，不能写入';
-  if (a === 'wo' || a === 'write-only' || a === 'w') return '只写寄存器 - 只能写入，读取返回0';
+  if (a === 'wo' || a === 'write-only' || a === 'w') return '只写寄存器 - 只能写入，读取行为由芯片手册定义';
   if (a === 'mixed') return '混合访问 - 部分位只读，部分位可写';
   return '可读写寄存器 - 允许软件读取和修改';
 }
@@ -4193,6 +837,9 @@ function renderBitfieldChart() {
 
   const reg = currentReg;
   const width = reg.width;
+  const rootStyles = getComputedStyle(document.documentElement);
+  const reservedColor = rootStyles.getPropertyValue('--bg-tertiary').trim() || '#ded8cc';
+  const axisColor = rootStyles.getPropertyValue('--text-dim').trim() || '#8a8175';
   const bitfields = reg.bitfields.slice().sort((a, b) => b.bits[0] - a.bits[0]);
 
   const data = [];
@@ -4201,7 +848,7 @@ function renderBitfieldChart() {
 
   bitfields.forEach(bf => {
     const start = bf.bits[0];
-    const end = bf.bits[1] || bf.bits[0];
+    const end = bf.bits.length > 1 && bf.bits[1] != null ? bf.bits[1] : bf.bits[0];
     const high = Math.max(start, end);
     const low = Math.min(start, end);
 
@@ -4209,7 +856,7 @@ function renderBitfieldChart() {
       data.push({
         name: '',
         value: nextBit - high,
-        itemStyle: { color: '#252a40' },
+        itemStyle: { color: reservedColor },
         isReserved: true,
         startBit: high + 1,
         endBit: nextBit
@@ -4232,7 +879,7 @@ function renderBitfieldChart() {
     data.push({
       name: '',
       value: nextBit + 1,
-      itemStyle: { color: '#252a40' },
+      itemStyle: { color: reservedColor },
       isReserved: true,
       startBit: 0,
       endBit: nextBit
@@ -4249,17 +896,17 @@ function renderBitfieldChart() {
         const bf = params.data.bitfield;
         return `<b>${bf.name}</b><br/>
           bit ${params.data.endBit} ~ ${params.data.startBit}<br/>
-          ${bf.description || ''}<br/>
-          访问: ${bf.access || reg.access}`;
+          ${escapeHtml(bf.description || '暂无说明')}<br/>
+          访问: ${getAccessName(bf.access || reg.access)}`;
       }
     },
     grid: { left: 10, right: 10, top: 20, bottom: 20 },
     xAxis: { type: 'value', max: width, show: false },
     yAxis: { type: 'category', data: [''], show: false },
-    series: [{
+    series: data.map(segment => ({
       type: 'bar',
       stack: 'total',
-      data: data,
+      data: [segment],
       barWidth: 30,
       label: {
         show: true,
@@ -4274,13 +921,12 @@ function renderBitfieldChart() {
         fontWeight: 500
       },
       itemStyle: { borderRadius: [0, 0, 0, 0] },
-      encode: { x: 0, y: 1 }
-    }],
+    })),
     graphic: Array.from({ length: width }, (_, i) => i).filter(i => i % 4 === 0 || i === width - 1 || i === 0).map(b => ({
       type: 'text',
       left: `${(1 - b / width) * 100}%`,
       bottom: 5,
-      style: { text: b, fill: '#555', fontSize: 9, textAlign: 'center' }
+      style: { text: b, fill: axisColor, fontSize: 9, textAlign: 'center' }
     }))
   };
 
@@ -4289,7 +935,7 @@ function renderBitfieldChart() {
   bitfieldChart.on('click', function(params) {
     if (!params.data.isReserved && params.data.bitfield) {
       const bfName = params.data.bitfield.name;
-      const el = document.querySelector(`.bf-item[data-name="${bfName}"]`);
+      const el = document.querySelector(`.bf-item[data-name="${CSS.escape(bfName)}"]`);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
         document.querySelectorAll('.bf-item').forEach(i => i.classList.remove('active'));
@@ -4298,9 +944,12 @@ function renderBitfieldChart() {
     }
   });
 
-  window.addEventListener('resize', () => {
-    if (bitfieldChart) bitfieldChart.resize();
-  });
+  if (!_bitfieldResizeBound) {
+    _bitfieldResizeBound = true;
+    window.addEventListener('resize', () => {
+      if (bitfieldChart) bitfieldChart.resize();
+    });
+  }
 }
 
 function renderBitfieldList() {
@@ -4308,75 +957,120 @@ function renderBitfieldList() {
   const reg = currentReg;
   const sorted = reg.bitfields.slice().sort((a, b) => b.bits[0] - a.bits[0]);
 
+  if (sorted.length === 0) {
+    container.innerHTML = '<div class="empty-filter-result">该寄存器暂时没有可用的位域定义</div>';
+    return;
+  }
+
   let html = '';
   sorted.forEach((bf, idx) => {
     const start = bf.bits[0];
-    const end = bf.bits[1] || bf.bits[0];
+    const end = bf.bits.length > 1 && bf.bits[1] != null ? bf.bits[1] : bf.bits[0];
     const high = Math.max(start, end);
     const low = Math.min(start, end);
     const bitStr = low === high ? `bit ${low}` : `bit ${high}~${low}`;
     const color = BF_COLORS[idx % BF_COLORS.length];
+    const access = bf.access || reg.access;
+    const accessClass = getAccessClass(access);
+    const accessName = getAccessName(access);
+    const fieldWidth = high - low + 1;
+    const maxValue = fieldWidth >= 32 ? 0xFFFFFFFF : (2 ** fieldWidth) - 1;
+    const fieldValue = Math.floor((currentRegValue >>> 0) / (2 ** low)) % (2 ** Math.min(fieldWidth, 32));
+    const safeName = escapeHtml(String(bf.name || '未命名位域'));
+    const safeDescription = escapeHtml(String(bf.description || '暂无文字说明，可结合位域名称和参考手册理解。'));
 
-    html += `<div class="bf-item" data-name="${bf.name}">
+    html += `<div class="bf-item" data-name="${safeName}">
+      <div class="bf-index" style="background:${color}">${idx + 1}</div>
       <div class="bf-info">
-        <span class="bf-name" style="color:${color}">${bf.name}</span>
-        <span class="bf-bits">${bitStr}</span>
-        <div class="bf-desc">${bf.description || ''} · ${bf.access || reg.access}</div>
+        <div class="bf-title-row">
+          <span class="bf-name" style="color:${color}">${safeName}</span>
+          <span class="bf-bits">${bitStr}</span>
+          <span class="bf-access ${accessClass}">${accessName}</span>
+        </div>
+        <div class="bf-desc">${safeDescription}</div>
+        <div class="bf-explainer">${accessDesc(access)}</div>
         <div class="bf-enum">`;
 
-    if (bf.enum_values) {
-      html += `<select data-bf="${bf.name}">
-        <option value="">-- 选择值 --</option>`;
+    if (accessClass === 'ro') {
+      html += '<div class="bf-explainer">这是状态位，只需读取观察，不应由软件直接修改。</div>';
+    } else if (bf.enum_values && Object.keys(bf.enum_values).length > 0) {
+      html += `<select data-bf="${safeName}">
+        <option value="">选择一个含义明确的值</option>`;
       Object.entries(bf.enum_values).forEach(([val, desc]) => {
-        html += `<option value="${val}">${val}: ${desc}</option>`;
+        const selected = Number(val) === fieldValue ? ' selected' : '';
+        html += `<option value="${escapeHtml(String(val))}"${selected}>${escapeHtml(String(val))}：${escapeHtml(String(desc))}</option>`;
       });
       html += `</select>`;
     } else {
-      html += `<div style="font-size:11px;color:var(--text-faint);">暂无可选枚举值</div>`;
+      html += `<div class="bf-value-control">
+        <label>输入 0～${maxValue}</label>
+        <input type="number" data-bf="${safeName}" min="0" max="${maxValue}" value="${fieldValue}" aria-label="设置 ${safeName} 的值">
+      </div>`;
     }
 
-    html += `</div></div>
-      <div style="width:10px;height:10px;border-radius:50%;background:${color};flex-shrink:0;margin-top:4px;"></div>
-    </div>`;
+    html += `</div></div></div>`;
   });
   container.innerHTML = html;
 
   container.querySelectorAll('.bf-item').forEach(item => {
     item.addEventListener('click', (e) => {
-      if (e.target.tagName === 'SELECT') return;
+      if (e.target.closest('select, input')) return;
       item.classList.toggle('active');
     });
   });
 
-  container.querySelectorAll('select').forEach(sel => {
-    sel.addEventListener('change', (e) => {
+  container.querySelectorAll('select, input[data-bf]').forEach(control => {
+    control.addEventListener('change', (e) => {
       e.stopPropagation();
-      const bfName = sel.dataset.bf;
-      const val = parseInt(sel.value);
+      const bfName = control.dataset.bf;
+      if (control.value === '') return;
+      const val = Number(control.value);
       if (isNaN(val)) return;
-      setBitfieldValue(bfName, val);
+      try {
+        setBitfieldValue(bfName, val);
+      } catch (error) {
+        document.getElementById('registerValueStatus').textContent = error.message;
+      }
     });
   });
 }
 
 function setBitfieldValue(bfName, value) {
   const bf = currentReg.bitfields.find(b => b.name === bfName);
-  if (!bf) return;
-  const start = bf.bits[0];
-  const end = bf.bits[1] || bf.bits[0];
-  const low = Math.min(start, end);
-  const high = Math.max(start, end);
-  const mask = ((1 << (high - low + 1)) - 1) << low;
-  currentRegValue = (currentRegValue & ~mask) | ((value << low) & mask);
+  if (!bf || getAccessClass(bf.access || currentReg.access) === 'ro') return;
+  currentRegValue = RegisterValues.setField(currentRegValue, bf.bits, value, currentReg.width);
+
   updateValueDisplay();
 }
 
 function updateValueDisplay() {
   const reg = currentReg;
   document.getElementById('valueHex').textContent =
-    '0x' + currentRegValue.toString(16).toUpperCase().padStart(reg.width / 4, '0');
+    '0x' + (currentRegValue >>> 0).toString(16).toUpperCase().padStart(reg.width / 4, '0');
   document.getElementById('valueBin').textContent =
-    currentRegValue.toString(2).padStart(reg.width, '0');
+    (currentRegValue >>> 0).toString(2).padStart(reg.width, '0');
+  const status = document.getElementById('registerValueStatus');
+  const reset = Number(reg.reset_value || 0) >>> 0;
+  const changed = ((currentRegValue >>> 0) ^ reset) >>> 0;
+  status.textContent = reg.reset_value == null ? '未提供复位值，无法比较差异。' :
+    (changed ? `与复位值不同的位掩码：${formatHex(changed, Math.ceil(reg.width / 4))}` : '当前值与复位值一致。');
+}
+
+function applyRegisterValue() {
+  try {
+    currentRegValue = RegisterValues.parse(document.getElementById('registerValueInput').value, currentReg.width);
+    renderBitfieldList();
+    updateValueDisplay();
+  } catch (error) {
+    document.getElementById('registerValueStatus').textContent = error.message;
+  }
+}
+
+function resetRegisterValue() {
+  if (!currentReg) return;
+  currentRegValue = Number(currentReg.reset_value || 0) >>> 0;
+  renderBitfieldList();
+  updateValueDisplay();
 }
 
 // ========== 视图2: 地址空间视图 ==========
@@ -4745,12 +1439,12 @@ function updateAddressMapIndicator() {
 
   const totalHeight = scrollContainer.scrollHeight - scrollContainer.clientHeight;
   const scrollPercent = totalHeight > 0 ? scrollContainer.scrollTop / totalHeight : 0;
-  
+
   const trackWidth = parseInt(track.style.width) || track.offsetWidth;
   const indicatorWidth = indicator.offsetWidth || 100;
   const maxLeft = trackWidth - indicatorWidth;
   const left = scrollPercent * maxLeft;
-  
+
   indicator.style.left = left + 'px';
 }
 
@@ -5455,8 +2149,8 @@ function initAIHelper() {
 
 function loadPDFFiles() {
   const selector = document.getElementById('aiPdfSelector');
-  fetch('../backend/pdf_list.json')
-    .then(resp => resp.json())
+  selector.innerHTML = '<option value="">选择数据手册</option>';
+  fetchApiJson('/api/pdf_list')
     .then(data => {
       if (!data.files || data.files.length === 0) {
         const opt = document.createElement('option');
@@ -5467,7 +2161,7 @@ function loadPDFFiles() {
       }
       data.files.forEach(f => {
         const opt = document.createElement('option');
-        opt.value = f.path;
+        opt.value = f.filename;
         opt.textContent = f.name;
         selector.appendChild(opt);
       });
@@ -5492,16 +2186,10 @@ function searchPDF() {
 
   resultsEl.innerHTML = '<div class="ai-loading">🔍 正在搜索数据手册...</div>';
 
-  fetch(`${API_BASE}/search_pdf`, {
+  fetchApiJson(`${API_BASE}/api/search_pdf`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ pdf_path: pdfPath, query: query })
-  })
-  .then(resp => {
-    if (!resp.ok) {
-      return resp.json().then(err => { throw new Error(err.detail || '请求失败'); });
-    }
-    return resp.json();
   })
   .then(data => {
     if (data.results.length === 0) {
@@ -5534,16 +2222,10 @@ function showChapterDetail(pdfPath, pageStart, pageEnd) {
   const resultsEl = document.getElementById('aiResults');
   resultsEl.innerHTML = '<div class="ai-loading">📖 正在加载章节内容...</div>';
 
-  fetch(`${API_BASE}/get_chapter_content`, {
+  fetchApiJson(`${API_BASE}/api/chapter_content`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ pdf_path: pdfPath, page_start: pageStart, page_end: pageEnd })
-  })
-  .then(resp => {
-    if (!resp.ok) {
-      return resp.json().then(err => { throw new Error(err.detail || '请求失败'); });
-    }
-    return resp.json();
   })
   .then(data => {
     let html = `<div style="font-size:11px;color:var(--text-faint);margin-bottom:10px;">
@@ -5730,8 +2412,7 @@ function loadChatPdfList(autoLoadFirst) {
   // V6.4.1: 请求令牌去重——并发多次调用只保留最后一次
   const myToken = ++_loadChatPdfListToken;
 
-  fetch('/api/pdf_list')
-    .then(r => r.json())
+  fetchApiJson('/api/pdf_list')
     .then(data => {
       // 过期请求直接丢弃
       if (myToken !== _loadChatPdfListToken) return;
@@ -5942,7 +2623,7 @@ function createAssistantMessage() {
   verification.style.display = 'none';
   el.appendChild(verification);
 
-  // 置信度区（默认隐藏）
+  // 证据支持度区（默认隐藏）
   const confidence = document.createElement('div');
   confidence.className = 'chat-confidence';
   confidence.style.display = 'none';
@@ -6068,7 +2749,7 @@ function createAssistantMessage() {
       this.confidence.style.display = 'flex';
       const levelText = { high: '高', medium: '中', low: '低' }[data.level] || '中';
       this.confidence.innerHTML = `
-        <span class="chat-confidence-label">置信度</span>
+        <span class="chat-confidence-label" title="基于检索与断言核对的启发式评分，不代表正确概率">证据支持度</span>
         <div class="chat-confidence-bar">
           <div class="chat-confidence-fill ${data.level}" style="width: ${data.confidence * 100}%"></div>
         </div>
@@ -6113,6 +2794,22 @@ function createAssistantMessage() {
         card.innerHTML = `📊 <span class="chat-source-card-title">${escapeHtml(label)}</span>`;
       } else {
         card.innerHTML = `📁 <span class="chat-source-card-title">${escapeHtml(src.type || '数据')}</span>`;
+      }
+      if (src.source_file) {
+        const filename = document.createElement('div');
+        filename.textContent = '来源：' + String(src.source_file).split(/[\\/]/).pop();
+        card.appendChild(filename);
+      }
+      if (src.content) {
+        const details = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = '查看检索原文';
+        const original = document.createElement('pre');
+        original.style.whiteSpace = 'pre-wrap';
+        original.textContent = src.content;
+        details.append(summary, original);
+        details.addEventListener('click', event => event.stopPropagation());
+        card.appendChild(details);
       }
       this.sources.appendChild(card);
     },
@@ -6726,11 +3423,34 @@ function switchSettingsTab(tab) {
   });
 }
 
+function unwrapApiResponse(payload) {
+  if (payload && typeof payload === 'object' && Object.prototype.hasOwnProperty.call(payload, 'code')) {
+    if (payload.code !== 0) throw new Error(payload.message || 'API 请求失败');
+    return payload.data;
+  }
+  return payload;
+}
+
+async function fetchApiJson(url, options) {
+  const response = await fetch(url, options);
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch (error) {
+    if (!response.ok) throw new Error(`请求失败（HTTP ${response.status}）`);
+    throw new Error('服务器返回了无法解析的数据');
+  }
+  if (!response.ok) {
+    throw new Error(payload?.message || payload?.detail || `请求失败（HTTP ${response.status}）`);
+  }
+  return unwrapApiResponse(payload);
+}
+
 async function loadLlmTab() {
   // 加载当前 LLM 设置
   let curModel = '';
   try {
-    const cur = await fetch(`${API_BASE}/api/llm_settings`).then(r => r.json());
+    const cur = unwrapApiResponse(await fetch(`${API_BASE}/api/llm_settings`).then(r => r.json()));
     document.getElementById('llmCurrentInfo').innerHTML = `
       <div>📌 当前生效：<b>${cur.provider || '未设置'}</b> / <code>${cur.model || '(默认)'}</code></div>
       <div style="margin-top:4px; opacity:0.8;">API Key: <code>${cur.api_key_masked || '未配置'}</code></div>
@@ -6744,7 +3464,7 @@ async function loadLlmTab() {
   }
   // 加载提供商列表
   try {
-    const data = await fetch(`${API_BASE}/api/providers`).then(r => r.json());
+    const data = unwrapApiResponse(await fetch(`${API_BASE}/api/providers`).then(r => r.json()));
     _llmProvidersCache = data.llm || data.providers || [];
     renderProviderList();
     // renderProviderList 内部会调用 selectProvider，此时下拉框已填充预置模型
@@ -6765,36 +3485,24 @@ async function loadLlmTab() {
 
 async function loadEmbeddingTab() {
   try {
-    const cur = await fetch(`${API_BASE}/api/embedding_settings`).then(r => r.json());
+    const cur = unwrapApiResponse(await fetch(`${API_BASE}/api/embedding_settings`).then(r => r.json()));
     document.getElementById('embedCurrentInfo').innerHTML = `
-      <div>📌 当前模式：<b>${cur.is_local ? '本地模型' : '在线 API'}</b> ${cur.available ? '✅ 可用' : '❌ 未配置'}</div>
-      <div style="margin-top:4px; opacity:0.8;">${cur.is_local ? '模型: <code>' + cur.local_model + '</code>' : '提供商: <code>' + cur.provider + '</code> / 模型: <code>' + cur.model + '</code>'}</div>
+      <div>📌 当前模式：<b>在线 API</b> ${cur.available ? '✅ 可用' : '❌ 未配置'}</div>
+      <div style="margin-top:4px; opacity:0.8;">提供商: <code>${cur.provider}</code> / 模型: <code>${cur.model}</code></div>
     `;
-    document.getElementById('embedModeSelect').value = cur.mode;
-    document.getElementById('embedLocalModelSelect').value = cur.local_model;
     document.getElementById('embedReuseLlmKey').checked = cur.reuse_llm_key;
-    onEmbedModeChange();
+    document.getElementById('embedBaseUrlInput').value = cur.base_url || '';
+    await loadEmbeddingProviders(cur.provider, cur.model);
   } catch (e) {
     document.getElementById('embedCurrentInfo').textContent = '加载失败: ' + e.message;
   }
 }
 
-function onEmbedModeChange() {
-  const mode = document.getElementById('embedModeSelect').value;
-  const isLocal = mode === 'local';
-  document.getElementById('embedLocalModelGroup').style.display = isLocal ? 'block' : 'none';
-  document.getElementById('embedProviderGroup').style.display = isLocal ? 'none' : 'block';
-  document.getElementById('embedApiModelGroup').style.display = isLocal ? 'none' : 'block';
-  document.getElementById('embedApiKeyGroup').style.display = isLocal ? 'none' : 'block';
-  // API 模式下加载提供商列表
-  if (!isLocal) loadEmbeddingProviders();
-}
-
-async function loadEmbeddingProviders() {
+async function loadEmbeddingProviders(currentProvider = '', currentModel = '') {
   try {
-    const data = await fetch(`${API_BASE}/api/providers`).then(r => r.json());
+    const data = unwrapApiResponse(await fetch(`${API_BASE}/api/providers`).then(r => r.json()));
     const providers = data.embedding || [];
-    _embedProviderData = providers.filter(p => !p.is_local);
+    _embedProviderData = providers;
     const list = document.getElementById('embedProviderList');
     list.innerHTML = _embedProviderData.map(p => `
       <div class="llm-provider-card" data-embed-provider="${p.id}" onclick="selectEmbedProvider('${p.id}')">
@@ -6802,9 +3510,16 @@ async function loadEmbeddingProviders() {
         <div class="llm-provider-notes">${p.notes || ''}</div>
       </div>
     `).join('');
-    // 自动选中第一个提供商
     if (_embedProviderData.length > 0) {
-      selectEmbedProvider(_embedProviderData[0].id);
+      const selected = _embedProviderData.find(p => p.id === currentProvider) || _embedProviderData[0];
+      selectEmbedProvider(selected.id);
+      if (currentModel) {
+        const modelSelect = document.getElementById('embedApiModelSelect');
+        if (![...modelSelect.options].some(o => o.value === currentModel)) {
+          modelSelect.add(new Option(currentModel, currentModel));
+        }
+        modelSelect.value = currentModel;
+      }
     }
   } catch (e) {
     console.error('loadEmbeddingProviders', e);
@@ -6820,6 +3535,7 @@ function selectEmbedProvider(id) {
   });
   // 加载该提供商的模型列表
   const provider = _embedProviderData.find(p => p.id === id);
+  document.getElementById('embedBaseUrlInput').value = provider?.base_url || '';
   const modelSelect = document.getElementById('embedApiModelSelect');
   if (provider && provider.models && provider.models.length > 0) {
     modelSelect.innerHTML = provider.models.map(m =>
@@ -6834,15 +3550,12 @@ function selectEmbedProvider(id) {
 async function saveEmbeddingSettings() {
   const status = document.getElementById('llmStatus');
   status.style.display = 'none';
-  const mode = document.getElementById('embedModeSelect').value;
   const payload = {
-    mode: mode,
-    local_model: document.getElementById('embedLocalModelSelect').value,
-    local_device: 'auto',
-    provider: mode === 'api' ? _selectedEmbedProvider : 'openai',
+    mode: 'api',
+    provider: _selectedEmbedProvider,
     api_key: document.getElementById('embedApiKeyInput').value.trim(),
-    base_url: '',
-    model: mode === 'api' ? document.getElementById('embedApiModelSelect').value : '',
+    base_url: document.getElementById('embedBaseUrlInput').value.trim(),
+    model: document.getElementById('embedApiModelSelect').value,
     reuse_llm_key: document.getElementById('embedReuseLlmKey').checked,
   };
   try {
@@ -6850,8 +3563,9 @@ async function saveEmbeddingSettings() {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(payload),
     });
-    const data = await r.json();
-    if (data.ok) {
+    const response = await r.json();
+    if (r.ok && response.code === 0) {
+      const data = response.data || {};
       let msg = '✅ 嵌入设置已保存' + (data.available ? '，服务可用' : '，但服务未就绪');
       // 提示：切换模型后需重建向量库
       if (data.need_rebuild) {
@@ -6861,7 +3575,7 @@ async function saveEmbeddingSettings() {
       status.textContent = msg;
       status.style.display = 'block';
       loadEmbeddingTab();
-    } else throw new Error(data.detail || '保存失败');
+    } else throw new Error(response.message || response.detail || '保存失败');
   } catch (e) {
     status.className = 'llm-status error';
     status.textContent = '❌ ' + e.message;
@@ -6871,102 +3585,22 @@ async function saveEmbeddingSettings() {
 
 async function loadTranslationTab() {
   try {
-    const cur = await fetch(`${API_BASE}/api/translation_settings`).then(r => r.json());
-    const modeLabel = cur.mode === 'llm' ? '复用 LLM' : (cur.mode === 'local' ? '本地离线' : '独立 API');
+    const cur = unwrapApiResponse(await fetch(`${API_BASE}/api/translation_settings`).then(r => r.json()));
     document.getElementById('transCurrentInfo').innerHTML = `
-      <div>📌 当前模式：<b>${modeLabel}</b> ${cur.available ? '✅ 可用' : '❌ 未配置'}</div>
+      <div>📌 当前模式：<b>复用 LLM API</b> ${cur.available ? '✅ 可用' : '❌ 未配置'}</div>
       <div style="margin-top:4px; opacity:0.8;">目标语言: <code>${cur.target_lang}</code></div>
     `;
-    document.getElementById('transModeSelect').value = cur.mode;
-    document.getElementById('transProviderSelect').value = cur.provider;
     document.getElementById('transTargetLangInput').value = cur.target_lang;
-    onTransModeChange();
-    // 本地模式时加载模型状态
-    if (cur.mode === 'local') {
-      refreshLocalTransStatus();
-    }
   } catch (e) {
     document.getElementById('transCurrentInfo').textContent = '加载失败: ' + e.message;
   }
-}
-
-function onTransModeChange() {
-  const mode = document.getElementById('transModeSelect').value;
-  const isApi = mode === 'api';
-  const isLocal = mode === 'local';
-  document.getElementById('transProviderGroup').style.display = isApi ? 'block' : 'none';
-  document.getElementById('transLocalGroup').style.display = isLocal ? 'block' : 'none';
-  // 本地模式不需要 API Key/Secret
-  if (isLocal) {
-    document.getElementById('transApiKeyGroup').style.display = 'none';
-    document.getElementById('transApiSecretGroup').style.display = 'none';
-    refreshLocalTransStatus();
-  } else {
-    onTransProviderChange();
-  }
-}
-
-async function refreshLocalTransStatus() {
-  const statusEl = document.getElementById('transLocalStatus');
-  if (!statusEl) return;
-  statusEl.textContent = '查询中...';
-  try {
-    const data = await fetch(`${API_BASE}/api/translation/local_status`).then(r => r.json());
-    if (!data.available) {
-      statusEl.innerHTML = '❌ <b>依赖未就绪</b>：需要安装 transformers + torch';
-      return;
-    }
-    const models = data.models || {};
-    const lines = [];
-    for (const [dir, info] of Object.entries(models)) {
-      const icon = info.downloaded ? '✅' : '❌';
-      const label = dir === 'en->zh' ? '英→中' : '中→英';
-      lines.push(`${icon} ${label} (${info.model_name}) ${info.downloaded ? '已下载' : '未下载'}`);
-    }
-    statusEl.innerHTML = lines.join('<br>') || '无模型信息';
-  } catch (e) {
-    statusEl.textContent = '查询失败: ' + e.message;
-  }
-}
-
-async function downloadLocalTransModel(direction) {
-  const statusEl = document.getElementById('transLocalStatus');
-  if (!confirm(`确认下载 ${direction === 'en-zh' ? '英→中' : '中→英'} 翻译模型？约 300MB，首次下载需联网。`)) return;
-  statusEl.innerHTML = '⏳ 正在后台下载... 请稍后点击"刷新状态"查看进度';
-  try {
-    const r = await fetch(`${API_BASE}/api/translation/download_local_model?direction=${direction}`, {
-      method: 'POST',
-    });
-    const data = await r.json();
-    if (data.ok) {
-      statusEl.innerHTML = `⏳ ${data.message}<br>请在 1-2 分钟后点击"刷新状态"按钮检查下载结果`;
-    } else {
-      statusEl.textContent = '下载启动失败: ' + (data.detail || '未知错误');
-    }
-  } catch (e) {
-    statusEl.textContent = '下载请求失败: ' + e.message;
-  }
-}
-
-function onTransProviderChange() {
-  const provider = document.getElementById('transProviderSelect').value;
-  // 百度/有道/腾讯需要 secret，DeepL 不需要
-  const needsSecret = ['baidu', 'youdao', 'tencent'].includes(provider);
-  document.getElementById('transApiKeyGroup').style.display =
-    document.getElementById('transModeSelect').value === 'api' ? 'block' : 'none';
-  document.getElementById('transApiSecretGroup').style.display =
-    (document.getElementById('transModeSelect').value === 'api' && needsSecret) ? 'block' : 'none';
 }
 
 async function saveTranslationSettings() {
   const status = document.getElementById('llmStatus');
   status.style.display = 'none';
   const payload = {
-    mode: document.getElementById('transModeSelect').value,
-    provider: document.getElementById('transProviderSelect').value,
-    api_key: document.getElementById('transApiKeyInput').value.trim(),
-    api_secret: document.getElementById('transApiSecretInput').value.trim(),
-    base_url: '',
+    mode: 'llm',
     target_lang: document.getElementById('transTargetLangInput').value,
     reuse_llm_key: true,
   };
@@ -6975,13 +3609,13 @@ async function saveTranslationSettings() {
       method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(payload),
     });
-    const data = await r.json();
-    if (data.ok) {
+    const response = await r.json();
+    if (r.ok && response.code === 0) {
       status.className = 'llm-status success';
       status.textContent = '✅ 翻译设置已保存';
       status.style.display = 'block';
       loadTranslationTab();
-    } else throw new Error(data.detail || '保存失败');
+    } else throw new Error(response.message || response.detail || '保存失败');
   } catch (e) {
     status.className = 'llm-status error';
     status.textContent = '❌ ' + e.message;
@@ -6991,7 +3625,7 @@ async function saveTranslationSettings() {
 
 async function loadChipsTab() {
   try {
-    const data = await fetch(`${API_BASE}/api/chips`).then(r => r.json());
+    const data = await fetchApiJson(`${API_BASE}/api/chips`);
     const chips = data.chips || [];
     if (chips.length === 0) {
       document.getElementById('chipsCurrentInfo').textContent = '暂无芯片，请先上传 PDF 提取';
@@ -7035,7 +3669,7 @@ async function loadChipsTab() {
 async function clearChipVectors(chipName) {
   if (!confirm(`确定清除 ${chipName} 的向量库？其他文件保留。`)) return;
   try {
-    await fetch(`${API_BASE}/api/chips/${encodeURIComponent(chipName)}/vectors`, {method: 'DELETE'});
+    await fetchApiJson(`${API_BASE}/api/chips/${encodeURIComponent(chipName)}/vectors`, {method: 'DELETE'});
     loadChipsTab();
   } catch (e) { alert('清除失败: ' + e.message); }
 }
@@ -7043,8 +3677,9 @@ async function clearChipVectors(chipName) {
 async function deleteChip(chipName) {
   if (!confirm(`确定删除芯片 ${chipName}？所有文件和向量库将被清除！`)) return;
   try {
-    await fetch(`${API_BASE}/api/chips/${encodeURIComponent(chipName)}`, {method: 'DELETE'});
+    await fetchApiJson(`${API_BASE}/api/chips/${encodeURIComponent(chipName)}`, {method: 'DELETE'});
     loadChipsTab();
+    await loadChipFileList();
   } catch (e) { alert('删除失败: ' + e.message); }
 }
 
@@ -7140,8 +3775,9 @@ async function saveLlmSettings() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
-    const data = await r.json();
-    if (data.ok) {
+    const response = await r.json();
+    if (r.ok && response.code === 0) {
+      const data = response.data || {};
       status.className = 'llm-status success';
       status.innerHTML = `✅ 已切换到 <b>${data.provider}</b> / <code>${data.model}</code>`;
       status.style.display = 'block';
@@ -7150,7 +3786,7 @@ async function saveLlmSettings() {
         showLlmSettingsDialog(); // 刷新
       }, 1500);
     } else {
-      throw new Error(data.detail || '保存失败');
+      throw new Error(response.message || response.detail || '保存失败');
     }
   } catch (e) {
     status.className = 'llm-status error';
@@ -7198,6 +3834,7 @@ async function uploadAndParseDatasheet(file) {
 
   _taskStatus = 'running';
   _pendingFile = file;
+  _pendingUploadType = 'ds';
   document.getElementById('uploadDropzoneDs').style.display = 'none';
   document.getElementById('uploadProgress').style.display = 'block';
   document.getElementById('uploadResult').style.display = 'none';
@@ -7210,15 +3847,11 @@ async function uploadAndParseDatasheet(file) {
 
   try {
     // 第1步：上传 DS PDF
-    const resp = await fetch(`${API_BASE}/api/upload_datasheet`, {
+    const uploadData = await fetchApiJson(`${API_BASE}/api/upload_datasheet`, {
       method: 'POST',
       body: formData,
     });
-    if (!resp.ok) {
-      const err = await resp.json();
-      throw new Error(err.detail || '上传失败');
-    }
-    const uploadData = await resp.json();
+    uploadedPdfPath = uploadData.filepath;
     uploadedChipName = uploadData.chip_name || chipName;
     _addLog('upload', `✅ 上传成功: ${uploadData.filename}`);
     _addLog('info', `📄 PDF标题: ${uploadData.pdf_title}`);
@@ -7226,16 +3859,11 @@ async function uploadAndParseDatasheet(file) {
 
     // 第2步：启动异步提取任务
     _updateProgress(10, '提交提取任务...', '正在启动 DS Agent Team...');
-    const taskResp = await fetch(`${API_BASE}/api/parse_datasheet_async`, {
+    const taskData = await fetchApiJson(`${API_BASE}/api/parse_datasheet_async`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pdf_path: uploadData.filepath, chip_name: uploadedChipName }),
     });
-    if (!taskResp.ok) {
-      const err = await taskResp.json();
-      throw new Error(err.detail || '创建任务失败');
-    }
-    const taskData = await taskResp.json();
     _addLog('info', `🤖 DS 提取任务已创建: ${taskData.task_id}`);
 
     // 第3步：轮询任务状态
@@ -7270,6 +3898,8 @@ async function uploadAndConvertSvd(file) {
   formData.append('chip_name', chipName);
 
   _taskStatus = 'running';
+  _pendingFile = file;
+  _pendingUploadType = 'svd';
   document.getElementById('uploadProgress').style.display = 'block';
   document.getElementById('uploadResult').style.display = 'none';
   _updateProgress(0, '上传中...', `文件: ${file.name}`);
@@ -7277,22 +3907,17 @@ async function uploadAndConvertSvd(file) {
   _clearLogs();
 
   try {
-    const resp = await fetch(`${API_BASE}/api/upload_svd`, {
+    const uploadData = await fetchApiJson(`${API_BASE}/api/upload_svd`, {
       method: 'POST',
       body: formData,
     });
-    if (!resp.ok) {
-      const err = await resp.json();
-      throw new Error(err.detail || '上传失败');
-    }
-    const uploadData = await resp.json();
     _addLog(`✅ 文件上传成功: ${uploadData.filename}`);
     _addLog(`📦 文件大小: ${Math.round(uploadData.file_size / 1024)} KB`);
 
     _updateProgress(20, '解析中...', `文件类型: ${uploadData.file_type}`);
     _addLog(`🔍 开始解析 SVD...`);
 
-    const convertResp = await fetch(`${API_BASE}/api/convert_svd`, {
+    const result = await fetchApiJson(`${API_BASE}/api/convert_svd`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -7301,11 +3926,6 @@ async function uploadAndConvertSvd(file) {
         chip_name: uploadData.chip_name || chipName,
       }),
     });
-    if (!convertResp.ok) {
-      const err = await convertResp.json();
-      throw new Error(err.detail || '转换失败');
-    }
-    const result = await convertResp.json();
 
     _addLog(`✅ 解析完成!`);
     _addLog(`🔧 芯片: ${result.device_name}`);
@@ -7383,11 +4003,11 @@ function _showError(message, detail = '') {
   const errDiv = document.getElementById('errorDetails');
   const retryBtn = document.getElementById('errorRetryBtn');
   const progressFill = document.getElementById('progressFill');
-  
+
   if (progressFill) {
     progressFill.style.background = 'linear-gradient(90deg, #f5576c, #f093fb)';
   }
-  
+
   if (errDiv && detail) {
     errDiv.textContent = detail;
     errDiv.classList.add('show');
@@ -7399,7 +4019,7 @@ function _hideError() {
   const errDiv = document.getElementById('errorDetails');
   const retryBtn = document.getElementById('errorRetryBtn');
   const progressFill = document.getElementById('progressFill');
-  
+
   if (errDiv) errDiv.classList.remove('show');
   if (retryBtn) retryBtn.classList.remove('show');
   if (progressFill) progressFill.style.background = '';
@@ -7414,6 +4034,7 @@ async function uploadAndParsePdf(file) {
   const resultDiv = document.getElementById('uploadResult');
 
   _pendingFile = file;
+  _pendingUploadType = 'rm';
   _taskStatus = 'running';
   dropzone.style.display = 'none';
   progressDiv.style.display = 'block';
@@ -7434,17 +4055,10 @@ async function uploadAndParsePdf(file) {
     formData.append('chip_name', chipName);
     formData.append('pdf_type', 'rm');
 
-    const uploadResp = await fetch(`${API_BASE}/api/upload_pdf`, {
+    const uploadResult = await fetchApiJson(`${API_BASE}/api/upload_pdf`, {
       method: 'POST',
       body: formData
     });
-
-    if (!uploadResp.ok) {
-      const errData = await uploadResp.json().catch(() => ({}));
-      throw new Error(errData.detail || '上传失败');
-    }
-
-    const uploadResult = await uploadResp.json();
     uploadedPdfPath = uploadResult.filepath;
     uploadedChipName = uploadResult.chip_name || chipName;
     _addLog('upload', `上传完成: ${uploadResult.total_pages}页, ${uploadResult.chapter_count}章节`);
@@ -7454,18 +4068,11 @@ async function uploadAndParsePdf(file) {
     progressTitle.textContent = '开始解析...';
 
     const mode = document.querySelector('input[name="parseMode"]:checked').value;
-    const asyncResp = await fetch(`${API_BASE}/api/parse_svd_async`, {
+    const asyncResult = await fetchApiJson(`${API_BASE}/api/parse_svd_async`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pdf_path: uploadedPdfPath, mode: mode, chip_name: uploadedChipName })
     });
-
-    if (!asyncResp.ok) {
-      const errData = await asyncResp.json().catch(() => ({}));
-      throw new Error(errData.detail || '创建解析任务失败');
-    }
-
-    const asyncResult = await asyncResp.json();
     _currentTaskId = asyncResult.task_id;
     _addLog('task', `解析任务已创建: ${_currentTaskId}`);
 
@@ -7503,10 +4110,7 @@ async function _pollTask() {
   if (!_currentTaskId) return;
 
   try {
-    const resp = await fetch(`${API_BASE}/api/task/${_currentTaskId}`);
-    if (!resp.ok) return;
-    
-    const task = await resp.json();
+    const task = await fetchApiJson(`${API_BASE}/api/task/${_currentTaskId}`);
     _updateProgress(task);
 
     if (task.status === 'completed') {
@@ -7529,7 +4133,7 @@ function _updateProgress(task) {
   const pct = Math.round((task.progress || 0) * 100);
   if (progressFill) progressFill.style.width = pct + '%';
   if (progressText) progressText.textContent = pct + '%';
-  
+
   if (task.message && progressTitle) {
     progressTitle.textContent = task.message;
   }
@@ -7708,11 +4312,22 @@ function _handleTaskFailed(task) {
 }
 
 function retryParse() {
-  if (_pendingFile && uploadedPdfPath) {
+  if (!_pendingFile) return;
+
+  if (_pendingUploadType === 'ds') {
+    uploadAndParseDatasheet(_pendingFile);
+    return;
+  }
+  if (_pendingUploadType === 'svd') {
+    uploadAndConvertSvd(_pendingFile);
+    return;
+  }
+
+  if (uploadedPdfPath) {
     const progressFill = document.getElementById('progressFill');
     const progressText = document.getElementById('progressText');
     const progressTitle = document.getElementById('progressTitle');
-    
+
     _hideError();
     _clearLogs();
     if (progressFill) {
@@ -7724,12 +4339,11 @@ function retryParse() {
     _addLog('retry', '开始重新解析');
 
     const mode = document.querySelector('input[name="parseMode"]:checked').value;
-    fetch(`${API_BASE}/api/parse_svd_async`, {
+    fetchApiJson(`${API_BASE}/api/parse_svd_async`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ pdf_path: uploadedPdfPath, mode: mode, chip_name: uploadedChipName })
     })
-    .then(r => r.json())
     .then(data => {
       if (data.task_id) {
         _currentTaskId = data.task_id;
@@ -7764,6 +4378,3 @@ function applyParsedData() {
   opt.selected = true;
   selector.insertBefore(opt, selector.firstChild);
 }
-</script>
-</body>
-</html>

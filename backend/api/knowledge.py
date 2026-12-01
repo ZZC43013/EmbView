@@ -39,6 +39,23 @@ class ChapterContentRequest(BaseModel):
     page_end: int = 0
 
 
+def _resolve_pdf_reference(raw_path: str) -> Path:
+    """Resolve a public ``{chip}/rm.pdf`` reference or a managed legacy path."""
+    normalized = str(raw_path or '').replace('\\', '/').strip('/')
+    parts = normalized.split('/')
+    if len(parts) == 2 and parts[1] in ('rm.pdf', 'ds.pdf'):
+        chip_name = parts[0]
+        if chip_manager.chip_exists(chip_name):
+            file_key = 'rm_pdf' if parts[1] == 'rm.pdf' else 'ds_pdf'
+            candidate = chip_manager.get_file_path(chip_name, file_key)
+            if candidate.exists():
+                return candidate.resolve()
+        raise HTTPException(status_code=404, detail=f'PDF文件不存在: {normalized}')
+
+    from .state import _resolve_managed_path
+    return _resolve_managed_path(raw_path, [CHIPS_DIR, UPLOAD_DIR], ('.pdf',))
+
+
 # ───────────────────────── PDF 列表与文件 ─────────────────────────
 
 @router.get("/pdf_list")
@@ -102,8 +119,7 @@ def search_pdf(req: SearchPdfRequest):
     if not req.pdf_path or not req.query:
         raise HTTPException(status_code=400, detail='缺少 pdf_path 或 query')
 
-    from .state import _resolve_managed_path
-    pdf_path = _resolve_managed_path(req.pdf_path, [CHIPS_DIR, UPLOAD_DIR], ('.pdf',))
+    pdf_path = _resolve_pdf_reference(req.pdf_path)
 
     try:
         doc = orchestrator.get_parsed_doc(str(pdf_path))
@@ -131,8 +147,7 @@ def get_chapter_content(req: ChapterContentRequest):
     if not req.pdf_path:
         raise HTTPException(status_code=400, detail='缺少 pdf_path')
 
-    from .state import _resolve_managed_path
-    pdf_path = _resolve_managed_path(req.pdf_path, [CHIPS_DIR, UPLOAD_DIR], ('.pdf',))
+    pdf_path = _resolve_pdf_reference(req.pdf_path)
 
     try:
         # 前端传入的是 1-based 页码，转为 0-based
